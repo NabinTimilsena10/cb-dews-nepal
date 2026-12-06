@@ -1,0 +1,36 @@
+# Development services for CB-DEWS Nepal.
+# Values written as ${NAME} are read from the .env file in this folder.
+# The backend, worker and beat services are added in a later step.
+
+services:
+  db:
+    image: postgis/postgis:17-3.5 # PostgreSQL 17 with PostGIS 3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env first}
+      POSTGRES_USER: ${POSTGRES_USER:?Copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432" # reachable from this computer only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # keeps data when the container is removed
+    healthcheck:
+      # -h 127.0.0.1 avoids a false "healthy" while first-time setup is running
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

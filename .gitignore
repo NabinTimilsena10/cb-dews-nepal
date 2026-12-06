@@ -1,0 +1,57 @@
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.jks
+*.keystore
+key.properties
+# Firebase config and service account keys
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+*service-account*.json
+
+# --- Python / Django (backend/) ---
+# Migrations are NOT ignored: they must be committed.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+*.sqlite3
+celerybeat-schedule*
+/backend/media/
+/backend/staticfiles/
+
+# --- React / Vite (web/) ---
+# package-lock.json is NOT ignored: it must be committed.
+node_modules/
+/web/dist/
+*.local
+*.tsbuildinfo
+
+# --- Flutter / Android (mobile/) ---
+# pubspec.lock is NOT ignored: it must be committed.
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+/mobile/build/
+/mobile/coverage/
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# --- Editors and operating systems ---
+.idea/
+*.iml
+.vscode/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+desktop.ini

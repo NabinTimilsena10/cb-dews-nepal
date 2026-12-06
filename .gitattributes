@@ -1,0 +1,7 @@
+# Use LF line endings for all text files, on every operating system.
+# "auto" lets Git detect binary files (images, fonts) and leave them alone.
+* text=auto eol=lf
+
+# Exception: Windows batch files (e.g. Flutter's gradlew.bat) need CRLF to run reliably.
+*.bat text eol=crlf
+*.cmd text eol=crlf
