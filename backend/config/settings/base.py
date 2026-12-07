@@ -1,4 +1,5 @@
 """Settings shared by development and production."""
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -21,6 +22,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.contrib.gis",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",  # remembers cancelled refresh tokens
+    "drf_spectacular",  # API documentation
     # Our apps
     "apps.accounts",
 ]
@@ -82,9 +85,37 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# API endpoints require login unless a view explicitly allows public access.
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
+    # API endpoints require login unless a view explicitly allows public access.
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Rate limits, used by apps/accounts/throttles.py. The IP limits are higher because
+    # many mobile users can share one IP address.
+    "DEFAULT_THROTTLE_RATES": {
+        "register_ip": "20/hour",
+        "login_ip": "30/min",
+        "login_phone": "5/min",
+    },
+    # 0 = no proxy in front of Django, so ignore the X-Forwarded-For header, which
+    # attackers can fake. Change this if a proxy such as Nginx is added at deployment.
+    "NUM_PROXIES": 0,
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),  # long, so mobile users stay logged in
+    "ROTATE_REFRESH_TOKENS": True,  # each refresh also returns a new refresh token...
+    "BLACKLIST_AFTER_ROTATION": True,  # ...and cancels the old one
+    "UPDATE_LAST_LOGIN": True,
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "CB-DEWS Nepal API",
+    "DESCRIPTION": "Community-Based Disaster Early Warning System (prototype). "
+    "Complements DHM, BIPAD and official authorities; does not replace them.",
+    "VERSION": "0.1.0",
+    "SERVE_INCLUDE_SCHEMA": False,  # do not list the schema endpoint itself in the docs
 }
 
 LANGUAGE_CODE = "en"
