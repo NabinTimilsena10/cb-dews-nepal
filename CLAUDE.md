@@ -63,3 +63,11 @@ SafetyGuideline(hazard, phase, language) · AuditLog
 - Prefer the simplest correct solution; no unnecessary dependencies.
 - Write tests (pytest) for business logic such as the risk engine and alert dispatch.
 - If a request conflicts with the locked decisions above, point it out and ask before proceeding.
+## Running commands
+- You may run these yourself without asking me to: docker compose up/build/restart/logs/ps,
+  docker compose exec backend python manage.py makemigrations / migrate / shell,
+  docker compose exec backend pytest, and read-only git commands (status, diff, log).
+- Always run the tests after a change and fix failures before reporting back.
+- NEVER run "docker compose down -v" or delete volumes without asking me first (it deletes the database).
+- Interactive commands that need my password (e.g. createsuperuser): give me the command instead of running it.
+- After I confirm a step works, you may commit with a clear message and push.
