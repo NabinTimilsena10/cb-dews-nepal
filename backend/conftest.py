@@ -1,4 +1,4 @@
-"""Shared test data. All wards, centres and phone numbers here are made up (SIMULATED)."""
+"""Test data shared by every app's tests. All wards and phone numbers here are made up (SIMULATED)."""
 import pytest
 from django.contrib.gis.geos import MultiPolygon, Polygon
 from rest_framework.test import APIClient

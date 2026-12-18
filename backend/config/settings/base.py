@@ -29,6 +29,8 @@ INSTALLED_APPS = [
     # Our apps
     "apps.accounts",
     "apps.geo",
+    "apps.audit",
+    "apps.alerts",
 ]
 
 MIDDLEWARE = [
@@ -133,6 +135,10 @@ USE_I18N = True
 # Times are stored in UTC and displayed in Nepal time.
 TIME_ZONE = "Asia/Kathmandu"
 USE_TZ = True
+
+# Alerts: when True, the person who created an alert cannot also approve it
+# (a "four-eyes" check). Off by default because a small pilot may have only one officer.
+ALERT_REQUIRE_SECOND_APPROVER = env.bool("ALERT_REQUIRE_SECOND_APPROVER", default=False)
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

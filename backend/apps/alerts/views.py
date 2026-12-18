@@ -1,0 +1,124 @@
+"""API for alerts.
+
+Public (no login):          GET /api/alerts/active/   GET /api/alerts/<id>/ (published only)
+AUTHORITY or ADMIN only:    GET/POST /api/alerts/     PUT/PATCH /api/alerts/<id>/ (drafts only)
+                            POST /api/alerts/<id>/approve/ | publish/ | cancel/
+
+The views only check who is asking and translate errors; the rules are in services.py.
+"""
+from django.contrib.gis.geos import Point
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+from rest_framework import mixins, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from apps.accounts.permissions import IsAuthorityOrAdmin
+from apps.geo.models import Ward
+
+from . import services
+from .models import Alert
+from .serializers import ActiveQuerySerializer, CancelSerializer, PublicAlertSerializer, StaffAlertSerializer
+
+PUBLIC_ACTIONS = {"active", "retrieve"}
+
+
+class AlertViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Alerts. Staff list can be filtered, e.g. ?status=DRAFT&severity=HIGH."""
+
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["status", "severity", "hazard", "source_type"]
+
+    def is_staff_user(self):
+        return IsAuthorityOrAdmin().has_permission(self.request, self)
+
+    def get_permissions(self):
+        if self.action in PUBLIC_ACTIONS:
+            return [AllowAny()]
+        return [IsAuthorityOrAdmin()]
+
+    def get_queryset(self):
+        alerts = Alert.objects.prefetch_related("wards")
+        if self.is_staff_user():
+            return alerts
+        return alerts.filter(status=Alert.Status.PUBLISHED)  # the public never sees drafts
+
+    def get_serializer_class(self):
+        if self.action in PUBLIC_ACTIONS and not self.is_staff_user():
+            return PublicAlertSerializer
+        return StaffAlertSerializer
+
+    # --- Public ---
+
+    @extend_schema(
+        parameters=[ActiveQuerySerializer],
+        responses={200: PublicAlertSerializer(many=True), 400: OpenApiResponse(description="Bad ward/lat/lng")},
+    )
+    @action(detail=False, methods=["get"], filter_backends=[])
+    def active(self, request):
+        """Alerts in effect now. Optional: ?ward=<id>, or ?lat=..&lng=.. for the ward at that point."""
+        query = ActiveQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+
+        alerts = Alert.objects.active().prefetch_related("wards").order_by("-published_at")
+        if "ward" in params:
+            alerts = alerts.filter(wards=params["ward"])
+        elif "lat" in params:
+            ward = Ward.containing(Point(params["lng"], params["lat"], srid=4326))
+            # A point outside every pilot ward has no alerts from this system.
+            alerts = alerts.filter(wards=ward) if ward else alerts.none()
+        return Response(PublicAlertSerializer(alerts, many=True).data)
+
+    # --- Staff: drafts ---
+
+    def perform_create(self, serializer):
+        serializer.instance = self.run(services.create_alert, self.request.user, serializer.validated_data)
+
+    def perform_update(self, serializer):
+        serializer.instance = self.run(
+            services.update_draft, serializer.instance, self.request.user, serializer.validated_data
+        )
+
+    # --- Staff: status changes ---
+
+    @extend_schema(request=None, responses=StaffAlertSerializer)
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self.respond(self.run(services.approve_alert, self.get_object(), request.user))
+
+    @extend_schema(request=None, responses=StaffAlertSerializer)
+    @action(detail=True, methods=["post"])
+    def publish(self, request, pk=None):
+        return self.respond(self.run(services.publish_alert, self.get_object(), request.user))
+
+    @extend_schema(request=CancelSerializer, responses=StaffAlertSerializer)
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        body = CancelSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        alert = self.run(services.cancel_alert, self.get_object(), request.user, body.validated_data["reason"])
+        return self.respond(alert)
+
+    # --- Helpers ---
+
+    def run(self, service, *args):
+        """Call a service function; turn a broken rule into a 400 response with the reason."""
+        try:
+            return service(*args)
+        except services.AlertError as error:
+            raise ValidationError({"detail": str(error)})
+        except DjangoValidationError as error:
+            raise ValidationError(error.message_dict if hasattr(error, "error_dict") else error.messages)
+
+    def respond(self, alert):
+        return Response(StaffAlertSerializer(alert, context=self.get_serializer_context()).data)
