@@ -48,10 +48,12 @@ cb-dews-nepal/
 User(role, phone, preferred_language) · Ward(boundary MultiPolygon 4326) · UserWardSubscription · Device(fcm_token)
 DataSource(kind OFFICIAL/MODELLED/COMMUNITY/SIMULATED) · MonitoringPoint(Point) · Reading(unique point+source+observed_at)
 Threshold(ward, hazard, metric RAIN_1H/RAIN_24H/RAIN_72H/RIVER_LEVEL) · RiskAssessment(triggered_by JSON)
-Alert(source_type, status DRAFT/APPROVED/SENT/EXPIRED/CANCELLED, supersedes self-FK) <-> Ward (M2M)
+Alert(source_type, status DRAFT/APPROVED/PUBLISHED/CANCELLED, expires_at required, supersedes self-FK) <-> Ward (M2M)
+  "Active" = PUBLISHED and expires_at in the future (no EXPIRED status). Status changes only via alerts/services.py.
+AuditLog(actor, action, target_type, target_id, details) written via audit.models.log_action()
 AlertDelivery(channel PUSH/SMS, status, provider_ref) · HazardReport(Point, ward auto-set via ST_Contains,
 status SUBMITTED/UNDER_REVIEW/VERIFIED/REJECTED) · ReportPhoto · EvacuationCentre · EmergencyContact
-SafetyGuideline(hazard, phase, language) · AuditLog
+SafetyGuideline(hazard, phase, language)
 
 ## How to work with the student
 - The student must be able to explain every file in the viva. Work in SMALL steps.
