@@ -1,0 +1,32 @@
+{
+  "type": "FeatureCollection",
+  "_notice": "SIMULATED DEMO DATA. These are NOT real evacuation centres. Do not direct anyone to these points.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name_en": "Demo Evacuation Centre A (not real)",
+        "name_ne": "डेमो आश्रयस्थल A (वास्तविक होइन)",
+        "capacity": 100,
+        "facilities": "Demo values: drinking water, toilets, first aid",
+        "contact_phone": "",
+        "is_active": true,
+        "data_source": "SIMULATED"
+      },
+      "geometry": {"type": "Point", "coordinates": [83.975, 28.205]}
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name_en": "Demo Evacuation Centre B (not real)",
+        "name_ne": "डेमो आश्रयस्थल B (वास्तविक होइन)",
+        "capacity": 150,
+        "facilities": "Demo values: drinking water, toilets",
+        "contact_phone": "",
+        "is_active": true,
+        "data_source": "SIMULATED"
+      },
+      "geometry": {"type": "Point", "coordinates": [83.990, 28.220]}
+    }
+  ]
+}

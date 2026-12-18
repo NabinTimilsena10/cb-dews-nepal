@@ -24,8 +24,11 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",  # remembers cancelled refresh tokens
     "drf_spectacular",  # API documentation
+    "rest_framework_gis",  # GeoJSON serializers
+    "django_filters",  # ?field=value filtering in the API
     # Our apps
     "apps.accounts",
+    "apps.geo",
 ]
 
 MIDDLEWARE = [
@@ -38,6 +41,11 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Other websites see only our origin (e.g. http://127.0.0.1:8000), never full page URLs.
+# OpenStreetMap's tile servers require this Referer, otherwise the admin map shows
+# "403 Access blocked". Django's default, "same-origin", sends no Referer to other sites.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"

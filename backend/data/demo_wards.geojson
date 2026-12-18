@@ -1,0 +1,36 @@
+{
+  "type": "FeatureCollection",
+  "_notice": "SIMULATED DEMO DATA. These two rectangles are NOT real ward boundaries of Pokhara Metropolitan City. Ward numbers 901 and 902 do not exist (Pokhara has wards 1-33). Use only for development and testing.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name_en": "Demo Ward A",
+        "name_ne": "डेमो वडा A",
+        "ward_number": 901,
+        "municipality": "Pokhara Metropolitan City",
+        "is_pilot": true,
+        "data_source": "SIMULATED"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[83.970, 28.200], [83.980, 28.200], [83.980, 28.210], [83.970, 28.210], [83.970, 28.200]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name_en": "Demo Ward B",
+        "name_ne": "डेमो वडा B",
+        "ward_number": 902,
+        "municipality": "Pokhara Metropolitan City",
+        "is_pilot": true,
+        "data_source": "SIMULATED"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[83.985, 28.215], [83.995, 28.215], [83.995, 28.225], [83.985, 28.225], [83.985, 28.215]]]
+      }
+    }
+  ]
+}
