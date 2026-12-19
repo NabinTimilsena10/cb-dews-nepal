@@ -1,0 +1,25 @@
+import '../../../core/language.dart';
+
+/// A ward's id and names, used to show "Demo Ward A" instead of a bare id on alert cards.
+/// Read from the public GET /api/wards/ (a GeoJSON FeatureCollection); the map
+/// shapes are ignored here. This may move to a "geo" feature when the map screen is added.
+class Ward {
+  const Ward({required this.id, required this.nameEn, required this.nameNe});
+
+  final int id;
+  final String nameEn;
+  final String nameNe;
+
+  String name(AppLanguage l) =>
+      l == AppLanguage.ne && nameNe.trim().isNotEmpty ? nameNe : nameEn;
+
+  /// One GeoJSON feature: {"id": 1, "properties": {"name_en": ..., "name_ne": ...}}
+  factory Ward.fromGeoJsonFeature(Map<String, dynamic> feature) {
+    final props = feature['properties'] as Map<String, dynamic>;
+    return Ward(
+      id: feature['id'] as int,
+      nameEn: props['name_en'] as String,
+      nameNe: (props['name_ne'] as String?) ?? '',
+    );
+  }
+}
