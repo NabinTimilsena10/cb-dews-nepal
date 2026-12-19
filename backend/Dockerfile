@@ -13,8 +13,13 @@ RUN apt-get update \
 WORKDIR /app
 
 # Copied before the code so Docker only reinstalls packages when this folder changes.
+# The cache mount keeps downloaded packages between builds (outside the image), so a rebuild
+# or a retry after a network error does not download everything again.
+# pip: wait longer and retry more on a slow or unstable connection.
+ENV PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10
 COPY requirements/ requirements/
-RUN pip install --no-cache-dir -r requirements/dev.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements/dev.txt
 
 COPY . .
 

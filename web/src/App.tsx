@@ -16,9 +16,11 @@ import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
-// Large libraries are downloaded only when their page is opened: Leaflet (map) and uPlot (chart).
+// Large libraries are downloaded only when their page is opened: Leaflet (maps) and uPlot (chart).
 const MapPage = lazy(() => import('@/pages/MapPage'))
 const RainfallPage = lazy(() => import('@/dashboard/RainfallPage'))
+const ReportsListPage = lazy(() => import('@/dashboard/ReportsListPage'))
+const ReportDetailPage = lazy(() => import('@/dashboard/ReportDetailPage'))
 
 function Lazy({ children, height = 'h-[60vh]' }: { children: ReactNode; height?: string }) {
   return (
@@ -50,6 +52,8 @@ export function App() {
           <Route path="alerts/new" element={<AlertFormPage />} />
           <Route path="alerts/:id" element={<AlertReviewPage />} />
           <Route path="alerts/:id/edit" element={<AlertFormPage />} />
+          <Route path="reports" element={<Lazy height="h-96"><ReportsListPage /></Lazy>} />
+          <Route path="reports/:id" element={<Lazy height="h-96"><ReportDetailPage /></Lazy>} />
           <Route path="rainfall" element={<Lazy height="h-96"><RainfallPage /></Lazy>} />
           <Route path="audit" element={<AuditLogPage />} />
           <Route path="*" element={<NotFoundPage />} />

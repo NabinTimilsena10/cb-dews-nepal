@@ -12,7 +12,8 @@
     "typecheck": "tsc -b",
     "screenshots": "node scripts/screenshots.ts",
     "e2e": "playwright test --grep-invert @screenshots",
-    "screenshots:dashboard": "playwright test --grep @screenshots"
+    "screenshots:dashboard": "playwright test --grep @screenshots --grep-invert @reports",
+    "screenshots:reports": "playwright test --grep @reports"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-devanagari": "5.3.2",

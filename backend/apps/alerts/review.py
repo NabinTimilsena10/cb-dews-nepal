@@ -6,7 +6,8 @@
 - how many phones would get a push if it were published, per ward,
 - how many push / SMS deliveries were SENT, FAILED or still QUEUED,
 - for automatic drafts: WHY the engine made it (the risk assessment, the metrics it
-  measured, the thresholds it crossed and the data source).
+  measured, the thresholds it crossed and the data source),
+- for drafts made from a citizen report: which verified report(s) it came from.
 """
 from collections import Counter
 
@@ -35,6 +36,7 @@ def build_review(alert, user, context=None):
         "deliveries": delivery_counts(alert),
         "risk_assessments": why(alert),
         "superseded_by": list(alert.superseded_by.values_list("pk", flat=True)),
+        "source_reports": list(alert.source_reports.values("id", "hazard_type", "status", "is_simulated")),
     }
 
 

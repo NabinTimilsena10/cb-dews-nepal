@@ -2,6 +2,7 @@
 
     docker compose exec backend python manage.py e2e_check
     docker compose exec backend python manage.py e2e_check --with-risk
+    docker compose exec backend python manage.py e2e_check --with-reports
     docker compose exec backend python manage.py e2e_check --with-risk --keep   (no clean-up)
 
 pytest uses an empty test database and a fake Firebase. This command instead talks to the
@@ -15,15 +16,28 @@ whether the whole chain works right now:
   simulate_rain -> risk engine -> automatic SIMULATED DRAFT -> approve -> publish
   -> listed -> push delivery recorded -> (clean-up) cancelled -> no longer listed
 
+--with-reports checks citizen hazard reports:
+  test citizen logs in -> submits a SIMULATED report with a generated photo that carries GPS
+  EXIF -> sees it in /api/reports/mine/ -> downloads the stored photo: no EXIF left
+  -> staff: detail -> start review -> verify -> listed (without private data) in the public
+  /api/reports/verified/ -> create draft alert: DRAFT, SIMULATED, Demo Ward A
+  -> (clean-up) draft cancelled, report and photo deleted -> gone from /api/reports/verified/
+The test citizen ("E2E Test Citizen (SIMULATED)", 9800000098) gets a new random password each
+run, which is never stored. Rate limit: a citizen may send 5 reports per hour.
+
 Everything it creates is SIMULATED. Afterwards, even if a step failed, its alerts are
-cancelled and the simulated rain of Demo Ward A is deleted, unless --keep is given.
+cancelled, its reports deleted and the simulated rain of Demo Ward A is deleted, unless
+--keep is given.
 Phones subscribed to Demo Ward A WILL get the test pushes; their titles say TEST/SIMULATED.
 
 The staff account comes from E2E_STAFF_PHONE and E2E_STAFF_PASSWORD (.env). It is created
 if missing (role AUTHORITY). The command refuses to run as any other account.
 """
+import io
 import json
+import secrets
 import time
+import uuid
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -38,11 +52,15 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.management.commands.e2e_citizen import DEFAULT_PHONE as CITIZEN_PHONE
+from apps.accounts.management.commands.e2e_citizen import ensure_citizen_account
 from apps.accounts.models import User
 from apps.alerts import services
 from apps.alerts.models import Alert
 from apps.geo.models import Ward
 from apps.notifications.models import AlertDelivery, Device
+from apps.reports.demo import demo_photo, has_gps
+from apps.reports.models import HazardReport, delete_reports
 from apps.risk import engine
 
 WARD_NAME = "Demo Ward A"
@@ -64,6 +82,24 @@ TEST_ALERT = {
     "source_type": "SIMULATED",
     "source_name": "CB-DEWS e2e_check (simulated test)",
 }
+
+
+def multipart(fields, files):
+    """Encode form fields and files as multipart/form-data (what a phone sends with photos)."""
+    boundary = uuid.uuid4().hex
+    out = io.BytesIO()
+    for name, value in fields.items():
+        out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    for name, filename, content_type, content in files:
+        out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                  f"Content-Type: {content_type}\r\n\r\n".encode())
+        out.write(content + b"\r\n")
+    out.write(f"--{boundary}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={boundary}"
+
+
+# The ONLY fields the public may see of a verified report (no reporter, description or photos).
+PUBLIC_REPORT_FIELDS = {"hazard_type", "observed_at", "verified_at", "ward", "is_simulated"}
 
 
 class StepFailed(Exception):
@@ -110,6 +146,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--with-risk", action="store_true", help="Also test simulate_rain -> risk engine -> draft.")
+        parser.add_argument("--with-reports", action="store_true",
+                            help="Also test citizen report -> photo cleaned -> verify -> public map -> draft alert.")
         parser.add_argument("--rain-mm", type=float, default=80,
                             help="SIMULATED rain for the last hour (default 80: CRITICAL from 75 mm/h).")
         parser.add_argument("--wait", type=int, default=60, help="Seconds to wait for each push delivery.")
@@ -122,6 +160,7 @@ class Command(BaseCommand):
         self.results = []  # (status, step, detail)
         self.started = timezone.now()
         self.alert_ids = []  # alerts this run published or found, to check and clean up
+        self.report_ids = []  # reports this run submitted, deleted at clean-up
         self.rain_added = False
         self.pushes_sent = 0
         self.staff = None
@@ -133,11 +172,13 @@ class Command(BaseCommand):
             self.alert_chain()
             if options["with_risk"]:
                 self.risk_chain(options["rain_mm"])
+            if options["with_reports"]:
+                self.report_chain()
         except StepFailed:
             pass  # already recorded; the clean-up below still runs
         finally:
             if options["keep"]:
-                self.record("SKIP", "Clean-up", "--keep given: test alerts and SIMULATED rain left in place")
+                self.record("SKIP", "Clean-up", "--keep given: test alerts, reports and SIMULATED rain left in place")
             elif self.ward is not None:
                 self.cleanup()
         self.summary()
@@ -212,6 +253,89 @@ class Command(BaseCommand):
         self.check_listed(draft.pk, True)
         self.check_push(draft.pk)
 
+    def report_chain(self):
+        password = f"Sim-{secrets.token_urlsafe(18)}"  # new every run, never stored
+        citizen, _created = ensure_citizen_account(CITIZEN_PHONE, password)
+        status, body = self.api("POST", "/api/auth/login/", {"phone": CITIZEN_PHONE, "password": password}, auth=False)
+        self.expect(status == 200 and "access" in body, "Test citizen logs in", f"HTTP {status}: {body}")
+        citizen_token = body["access"]
+        self.record("PASS", "Test citizen logs in", f"{citizen.phone} (CITIZEN, SIMULATED test account)")
+
+        # Submit: a point inside Demo Ward A, with a generated photo that carries GPS EXIF.
+        photo = demo_photo()
+        inside = self.ward.boundary.point_on_surface
+        fields = {
+            "hazard_type": "FLOOD", "latitude": inside.y, "longitude": inside.x, "location_accuracy_m": 15,
+            "description": "[TEST - SIMULATED] e2e_check report. Not real.", "is_simulated": "true",
+        }
+        status, body = self.api("POST", "/api/reports/", fields, token=citizen_token,
+                                files=[("photos", "e2e-photo.jpg", "image/jpeg", photo)])
+        if status == 429:
+            self.expect(False, "Submit SIMULATED report", f"rate limit (5 reports per hour per citizen): {body}")
+        ok = (status == 201 and body.get("status") == "SUBMITTED" and body.get("is_simulated") is True
+              and body.get("ward") == self.ward.pk and len(body.get("photos", [])) == 1)
+        self.expect(ok, "Submit SIMULATED report", f"HTTP {status}: {body}")
+        report_id = body["id"]
+        self.report_ids.append(report_id)
+        self.record("PASS", "Submit SIMULATED report",
+                    f"report #{report_id} SUBMITTED in {WARD_NAME} with 1 photo (sent with GPS EXIF: {has_gps(photo)})")
+
+        status, body = self.api("GET", "/api/reports/mine/", token=citizen_token)
+        self.expect(status == 200 and report_id in [r["id"] for r in body], "Report in /api/reports/mine/", f"HTTP {status}")
+        self.record("PASS", "Report in /api/reports/mine/", f"{len(body)} report(s) by the test citizen")
+
+        photo_url = self.photo_url(report_id, citizen_token)
+        status, stored = self.api("GET", photo_url, token=citizen_token, raw=True)
+        clean = status == 200 and stored[:2] == b"\xff\xd8" and not has_gps(stored) and b"Exif" not in stored
+        self.expect(clean, "Stored photo has no EXIF/GPS", f"HTTP {status}, {len(stored)} bytes, GPS: {status == 200 and has_gps(stored)}")
+        self.record("PASS", "Stored photo has no EXIF/GPS", f"JPEG, {len(stored)} bytes, no EXIF block")
+
+        status, body = self.api("GET", f"/api/reports/{report_id}/")
+        ok = status == 200 and body["reporter"]["phone"] == CITIZEN_PHONE and len(body["photos"]) == 1
+        self.expect(ok, "Staff: report detail", f"HTTP {status}: {str(body)[:300]}")
+        self.record("PASS", "Staff: report detail",
+                    f"reporter and photo shown; {len(body['duplicate_hints'])} duplicate hint(s); "
+                    f"allowed {body['allowed_actions']}")
+
+        self.report_action(report_id, "start-review", None, "UNDER_REVIEW")
+        self.report_action(report_id, "verify", {"note": "e2e_check: SIMULATED, verified by the test account."}, "VERIFIED")
+
+        status, body = self.api("GET", "/api/reports/verified/", auth=False)
+        feature = next((f for f in body.get("features", []) if f["id"] == report_id), None) if status == 200 else None
+        keys = set(feature["properties"]) if feature else set()
+        ok = feature is not None and feature["properties"]["is_simulated"] is True and keys == PUBLIC_REPORT_FIELDS
+        self.expect(ok, "Public /api/reports/verified/", f"HTTP {status}, found={feature is not None}, fields={sorted(keys)}")
+        self.record("PASS", "Public /api/reports/verified/", "listed as SIMULATED; no reporter, description or photos")
+
+        status, body = self.api("POST", f"/api/reports/{report_id}/create-alert/")
+        ok = (status == 201 and body.get("status") == "DRAFT" and body.get("source_type") == "SIMULATED"
+              and body.get("wards") == [self.ward.pk])
+        self.expect(ok, "Create draft alert from report", f"HTTP {status}: {body}")
+        self.alert_ids.append(body["id"])
+        self.record("PASS", "Create draft alert from report",
+                    f"alert #{body['id']} DRAFT, SIMULATED (from a SIMULATED report), not published")
+
+    def photo_url(self, report_id, token):
+        status, body = self.api("GET", "/api/reports/mine/", token=token)
+        report = next(r for r in body if r["id"] == report_id)
+        return report["photos"][0]["url"]
+
+    def report_action(self, report_id, action, body, expected):
+        status, answer = self.api("POST", f"/api/reports/{report_id}/{action}/", body)
+        step = f"Staff: {action} report #{report_id}"
+        self.expect(status == 200 and answer["report"]["status"] == expected, step, f"HTTP {status}: {answer}")
+        self.record("PASS", step, expected)
+
+    def cleanup_reports(self):
+        reports = HazardReport.objects.filter(pk__in=self.report_ids, is_simulated=True, reporter__is_test_account=True)
+        count = reports.count()
+        delete_reports(reports)
+        self.record("PASS", "Clean-up: delete test reports", f"deleted {count} SIMULATED report(s) and photo(s)")
+        status, body = self.api("GET", "/api/reports/verified/", auth=False)
+        listed = [f["id"] for f in body.get("features", [])] if status == 200 else []
+        gone = status == 200 and not set(self.report_ids) & set(listed)
+        self.record("PASS" if gone else "FAIL", "Reports gone from /api/reports/verified/", f"HTTP {status}")
+
     def cleanup(self):
         # The SIMULATED rain goes first. Otherwise the scheduled risk-engine run (every 15 min)
         # can see the rain just after a draft was cancelled and make a new draft from it.
@@ -233,6 +357,8 @@ class Command(BaseCommand):
         self.record("PASS", "Clean-up: cancel test alerts", f"cancelled {cancelled}" if cancelled else "nothing left open")
         for alert_id in cancelled:
             self.check_listed(alert_id, False, raise_on_fail=False)
+        if self.report_ids:
+            self.cleanup_reports()
 
     # --- Steps used by both chains ---
 
@@ -288,19 +414,27 @@ class Command(BaseCommand):
 
     # --- Helpers ---
 
-    def api(self, method, path, body=None, auth=True):
-        """Call the live API. Returns (HTTP status, JSON body)."""
-        headers = {"Accept": "application/json"}
+    def api(self, method, path, body=None, auth=True, token=None, files=None, raw=False):
+        """Call the live API. Returns (HTTP status, JSON body), or the raw bytes if raw=True.
+
+        token: log in as someone else for this call (e.g. the test citizen); default the staff.
+        files: [(field, file name, content type, bytes)] -> sent as multipart/form-data with body.
+        """
+        headers = {"Accept": "*/*" if raw else "application/json"}
         data = None
-        if body is not None:
+        if files is not None:
+            data, headers["Content-Type"] = multipart(body or {}, files)
+        elif body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
-        if auth and self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        token = token or (self.token if auth else None)
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         request = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
-                return response.status, json.loads(response.read() or b"null")
+                content = response.read()
+                return response.status, content if raw else json.loads(content or b"null")
         except urllib.error.HTTPError as error:
             raw = error.read()
             try:

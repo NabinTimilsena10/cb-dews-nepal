@@ -10,6 +10,8 @@ export type Level = 'UNKNOWN' | 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL'
 export type Severity = Exclude<Level, 'UNKNOWN'>
 export type RiskHazard = 'FLOOD' | 'LANDSLIDE'
 export type AlertHazard = RiskHazard | 'HEAVY_RAIN' | 'OTHER'
+/** What a citizen can report. ROAD_BLOCKED exists only for reports. */
+export type ReportHazard = AlertHazard | 'ROAD_BLOCKED'
 /** Where an alert came from (decision D4). Always shown. */
 export type SourceType = 'OFFICIAL' | 'ADMIN' | 'AUTO_THRESHOLD' | 'COMMUNITY' | 'SIMULATED'
 /** Where data came from. SIMULATED = demo data, never real. */
@@ -90,3 +92,18 @@ export interface CentreProperties {
 }
 export type CentreFeature = Feature<Point, CentreProperties> & { id: number }
 export type CentreCollection = FeatureCollection<Point, CentreProperties> & { features: CentreFeature[] }
+
+/** GET /api/reports/verified/: citizen reports VERIFIED by an authority, last 48 hours.
+ * Deliberately no reporter, description or photos. */
+export interface VerifiedReportProperties {
+  hazard_type: ReportHazard
+  observed_at: string
+  verified_at: string | null
+  ward: number | null
+  is_simulated: boolean
+}
+export type VerifiedReportFeature = Feature<Point, VerifiedReportProperties> & { id: number }
+export type VerifiedReportCollection = FeatureCollection<Point, VerifiedReportProperties> & {
+  hours: number
+  features: VerifiedReportFeature[]
+}

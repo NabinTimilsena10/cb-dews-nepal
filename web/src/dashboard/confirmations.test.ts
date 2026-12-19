@@ -22,6 +22,7 @@ function review(overrides: Partial<AlertReview['alert']> = {}, devices = 3, ward
     deliveries: { PUSH: { QUEUED: 0, SENT: 0, FAILED: 0 }, SMS: { QUEUED: 0, SENT: 0, FAILED: 0 } },
     risk_assessments: [],
     superseded_by: [],
+    source_reports: [],
   }
 }
 

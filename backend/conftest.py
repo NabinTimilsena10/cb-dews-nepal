@@ -21,6 +21,12 @@ def make_ward(number, xmin, ymin, xmax, ymax):
     )
 
 
+@pytest.fixture(autouse=True)
+def _media_in_temp_folder(settings, tmp_path):
+    """Uploaded files (report photos) go to a temporary folder, never the real media volume."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+
+
 @pytest.fixture
 def ward_a(db):
     return make_ward(1, 83.970, 28.200, 83.980, 28.210)

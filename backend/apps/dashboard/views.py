@@ -1,6 +1,7 @@
 """Summaries for the authority dashboard (COORDINATOR, AUTHORITY and ADMIN; read only).
 
-    GET /api/dashboard/overview/          alerts waiting for a decision, data health, push stats
+    GET /api/dashboard/overview/          alerts waiting for a decision, new hazard reports,
+                                          data health, push stats
     GET /api/dashboard/rainfall/?ward=1   hourly rain (72 h back, 24 h ahead) + thresholds
 
 The current risk per ward comes from the public /api/risk/current/.
@@ -21,6 +22,7 @@ from apps.geo.models import Ward
 from apps.monitoring.models import IngestionRun, Reading
 from apps.monitoring.services import last_updated
 from apps.notifications.models import AlertDelivery, Device
+from apps.reports.models import HazardReport
 from apps.risk.engine import thresholds_for
 from apps.risk.models import Hazard, Threshold
 
@@ -39,6 +41,7 @@ class Overview(APIView):
         return Response({
             "generated_at": now,
             "alerts": alert_counts(now),
+            "reports": report_counts(),
             "ingestion": ingestion_health(now),
             "push_24h": push_stats(now),
         })
@@ -52,6 +55,18 @@ def alert_counts(now):
         "drafts_expired": Alert.objects.filter(status=Alert.Status.DRAFT, expires_at__lte=now).count(),
         "approved_awaiting_publish": not_expired.filter(status=Alert.Status.APPROVED).count(),
         "active": Alert.objects.active().count(),
+    }
+
+
+def report_counts():
+    """Citizen reports that still need staff: new ones, and ones someone has started reviewing."""
+    counts = Counter(
+        HazardReport.objects.filter(status__in=[HazardReport.Status.SUBMITTED, HazardReport.Status.UNDER_REVIEW])
+        .values_list("status", flat=True)
+    )
+    return {
+        "submitted": counts[HazardReport.Status.SUBMITTED],
+        "under_review": counts[HazardReport.Status.UNDER_REVIEW],
     }
 
 

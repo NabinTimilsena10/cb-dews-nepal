@@ -1,17 +1,18 @@
-import { CircleAlert, CloudRainWind, Mountain, Waves, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CloudRainWind, Construction, Mountain, Waves, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { AlertHazard } from '@/lib/types'
+import type { ReportHazard } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const ICONS: Record<AlertHazard, LucideIcon> = {
+const ICONS: Record<ReportHazard, LucideIcon> = {
   FLOOD: Waves,
   LANDSLIDE: Mountain,
   HEAVY_RAIN: CloudRainWind,
+  ROAD_BLOCKED: Construction, // citizen reports only
   OTHER: CircleAlert,
 }
 
-export function HazardLabel({ hazard, className }: { hazard: AlertHazard; className?: string }) {
+export function HazardLabel({ hazard, className }: { hazard: ReportHazard; className?: string }) {
   const { t } = useTranslation()
   const Icon = ICONS[hazard]
   return (

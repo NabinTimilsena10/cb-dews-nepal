@@ -175,10 +175,12 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  /** 'blob' for files, e.g. the private report photos (they need the login token too). */
+  responseType?: 'json' | 'blob'
 }
 
 /** Call a dashboard API endpoint as the logged-in user. Throws ApiError (401 = logged out). */
-export async function apiRequest<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T>(path: string, { method = 'GET', body, signal, responseType = 'json' }: RequestOptions = {}): Promise<T> {
   let current = session
   if (!current || needsRefresh(current.access)) current = await refreshSession()
   if (!current) throw new ApiError(401, 'Not logged in')
@@ -188,7 +190,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, signal
       method,
       signal,
       headers: {
-        Accept: 'application/json',
+        Accept: responseType === 'blob' ? '*/*' : 'application/json',
         Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
@@ -209,6 +211,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, signal
   }
   if (!response.ok) throw await errorFromResponse(response)
   if (response.status === 204) return undefined as T
+  if (responseType === 'blob') return (await response.blob()) as T
   return (await response.json()) as T
 }
 

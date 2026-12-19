@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.monitoring",
     "apps.risk",
+    "apps.reports",
     "apps.dashboard",
 ]
 
@@ -141,6 +142,8 @@ REST_FRAMEWORK = {
         "web_refresh_ip": "60/min",
         # The app re-registers its push token on start-up, and many phones share an IP.
         "device_ip": "120/hour",
+        # Citizen hazard reports, counted per logged-in account (apps/reports/views.py).
+        "report_create": "5/hour",
     },
     # 0 = no proxy in front of Django, so ignore the X-Forwarded-For header, which
     # attackers can fake. Change this if a proxy such as Nginx is added at deployment.
@@ -199,6 +202,11 @@ CELERY_BEAT_SCHEDULE = {
 # Firebase Cloud Messaging: path (inside the container) to the service account JSON key.
 # Empty or missing file = push is not sent and every delivery is marked FAILED with the reason.
 FIREBASE_CREDENTIALS_FILE = env("FIREBASE_CREDENTIALS_FILE", default="")
+
+# Uploaded files (hazard report photos). They are PRIVATE: there is no public MEDIA_URL.
+# Only the API serves them, after checking who is asking (apps/reports/views.py).
+# In Docker this is a named volume (docker-compose.yml), outside the code folder.
+MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

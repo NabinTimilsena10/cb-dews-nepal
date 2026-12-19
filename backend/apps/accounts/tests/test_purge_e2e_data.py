@@ -98,3 +98,33 @@ def test_ignores_a_superuser_even_if_flagged(settings, people, ward_a):
     call_command("purge_e2e_data", "--confirm")
 
     assert Alert.objects.filter(created_by=admin).count() == 1
+
+
+def test_deletes_test_reports_with_their_photo_files_but_keeps_real_reports(settings, people, ward_a):
+    import os
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.reports import services as report_services
+    from apps.reports.demo import demo_photo
+    from apps.reports.models import HazardReport
+
+    settings.DEBUG = True
+    tester, officer = people
+    test_citizen = User.objects.create_user("9800000098", "Test-pass-4821", full_name="E2E Test Citizen (SIMULATED)",
+                                            is_test_account=True)
+    real_citizen = User.objects.create_user("9833333333", "Test-pass-4821", full_name="Real Citizen")
+    place = {"hazard_type": "FLOOD", "latitude": 28.205, "longitude": 83.975}
+    photo = SimpleUploadedFile("p.jpg", demo_photo(), content_type="image/jpeg")
+    test_report = report_services.submit_report(test_citizen, place, [photo])
+    report_services.start_review(test_report, tester)
+    real_report = report_services.submit_report(real_citizen, place)
+    files = [test_report.photos.get().image.path, test_report.photos.get().thumbnail.path]
+
+    call_command("purge_e2e_data", "--confirm")
+
+    assert list(HazardReport.objects.all()) == [real_report]
+    assert not any(os.path.exists(f) for f in files)
+    assert not AuditLog.objects.filter(target_type="reports.HazardReport", target_id=str(test_report.pk)).exists()
+    assert AuditLog.objects.filter(target_type="reports.HazardReport", target_id=str(real_report.pk)).exists()
+    assert AuditLog.objects.get(action="e2e.purge").details["reports"] == 1

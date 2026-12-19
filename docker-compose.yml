@@ -23,10 +23,14 @@ x-django: &django
     # Test staff account for "manage.py e2e_check" (empty = the check refuses to run)
     E2E_STAFF_PHONE: ${E2E_STAFF_PHONE:-}
     E2E_STAFF_PASSWORD: ${E2E_STAFF_PASSWORD:-}
+    # Uploaded hazard report photos (private; served only through the API).
+    MEDIA_ROOT: /data/media
   volumes:
     - ./backend:/app # code changes on your computer appear in the container
     # Secret keys, read-only, on top of the code folder. Ignored by Git and by Docker builds.
     - ./backend/secrets:/app/secrets:ro
+    # Report photos: kept in a named volume, so they survive a rebuild and are not in the code folder.
+    - media_data:/data/media
   depends_on:
     db:
       condition: service_healthy
@@ -84,3 +88,4 @@ services:
 
 volumes:
   postgres_data:
+  media_data:

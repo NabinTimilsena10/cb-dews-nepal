@@ -1,4 +1,4 @@
-import { Activity, BellRing, CloudRain, ExternalLink, FilePlus2, Languages, LayoutDashboard, LogOut, ScrollText } from 'lucide-react'
+import { Activity, BellRing, CloudRain, ExternalLink, FilePlus2, Languages, LayoutDashboard, LogOut, MessageSquareWarning, ScrollText } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router'
@@ -27,6 +27,7 @@ export function DashboardLayout({ user }: { user: SessionUser }) {
     // "Alerts" stays highlighted on an alert's own pages, but not on "New draft".
     { to: '/dashboard/alerts', label: t('dashboard.nav.alerts'), icon: BellRing, active: pathname.startsWith('/dashboard/alerts') && !isNew },
     ...(canChange ? [{ to: '/dashboard/alerts/new', label: t('dashboard.nav.newDraft'), icon: FilePlus2, active: isNew }] : []),
+    { to: '/dashboard/reports', label: t('dashboard.nav.reports'), icon: MessageSquareWarning, active: pathname.startsWith('/dashboard/reports') },
     { to: '/dashboard/rainfall', label: t('dashboard.nav.rainfall'), icon: CloudRain, active: pathname === '/dashboard/rainfall' },
     { to: '/dashboard/audit', label: t('dashboard.nav.audit'), icon: ScrollText, active: pathname === '/dashboard/audit' },
   ]

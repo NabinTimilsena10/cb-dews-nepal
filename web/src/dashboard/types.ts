@@ -1,5 +1,5 @@
 /** Shapes of the staff API answers used by the dashboard (see the backend views named below). */
-import type { Alert, DataSource, Level, RiskHazard, Trigger } from '@/lib/types'
+import type { Alert, DataSource, Level, ReportHazard, RiskHazard, Trigger } from '@/lib/types'
 
 export type AlertStatus = 'DRAFT' | 'APPROVED' | 'PUBLISHED' | 'CANCELLED'
 export type AlertAction = 'edit' | 'approve' | 'publish' | 'cancel'
@@ -71,6 +71,8 @@ export interface AlertReview {
   deliveries: Record<'PUSH' | 'SMS', DeliveryCounts>
   risk_assessments: WhyAssessment[]
   superseded_by: number[]
+  /** The verified citizen report(s) this draft was made from. */
+  source_reports: { id: number; hazard_type: ReportHazard; status: ReportStatus; is_simulated: boolean }[]
 }
 
 export type IngestionStatus = 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED'
@@ -89,6 +91,7 @@ export interface IngestionRun {
 export interface Overview {
   generated_at: string
   alerts: { drafts_awaiting: number; drafts_expired: number; approved_awaiting_publish: number; active: number }
+  reports: { submitted: number; under_review: number }
   ingestion: {
     last_run: IngestionRun | null
     last_success_at: string | null
@@ -152,4 +155,72 @@ export interface AlertInput {
   source_url: string
   wards: number[]
   expires_at: string
+}
+
+// --- Citizen hazard reports (backend apps/reports) ---
+
+export type ReportStatus = 'SUBMITTED' | 'UNDER_REVIEW' | 'VERIFIED' | 'REJECTED' | 'DUPLICATE'
+/** What the backend says the user may do now (services.allowed_actions). */
+export type ReportAction = 'start_review' | 'verify' | 'reject' | 'duplicate' | 'create_alert'
+/** The actions that change the report's status (create_alert makes an alert instead). */
+export type ReportStatusAction = Exclude<ReportAction, 'create_alert'>
+
+/** GET /api/reports/ (staff list) */
+export interface StaffReport {
+  id: number
+  hazard_type: ReportHazard
+  description: string
+  latitude: number
+  longitude: number
+  location_accuracy_m: number | null
+  ward: number | null
+  ward_name_en: string | null
+  ward_name_ne: string | null
+  in_pilot_area: boolean
+  observed_at: string
+  status: ReportStatus
+  is_simulated: boolean
+  is_test_run: boolean
+  reporter_name: string
+  photo_count: number
+  reviewed_at: string | null
+  review_note: string
+  duplicate_of: number | null
+  alert: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ReportPhoto {
+  id: number
+  /** API paths; they need the login token (see usePhoto). */
+  url: string
+  thumbnail_url: string
+  width: number
+  height: number
+}
+
+export interface ReportSummary {
+  id: number
+  hazard_type: ReportHazard
+  status: ReportStatus
+  observed_at: string
+  is_simulated: boolean
+  ward_name_en: string | null
+  ward_name_ne: string | null
+}
+
+/** GET /api/reports/<id>/ (backend apps/reports/detail.py) */
+export interface ReportDetail {
+  report: StaffReport
+  photos: ReportPhoto[]
+  reporter: Person & { phone: string }
+  reviewed_by: Person | null
+  duplicate_of: ReportSummary | null
+  duplicates: ReportSummary[]
+  duplicate_hints: (ReportSummary & { distance_m: number })[]
+  alert: { id: number; status: AlertStatus; title_en: string; title_ne: string; source_type: string } | null
+  allowed_actions: ReportAction[]
+  duplicate_radius_m: number
+  duplicate_window_hours: number
 }

@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ApiError, getJson } from './api'
-import type { Alert, CentreCollection, CurrentRisk, WardCollection } from './types'
+import type { Alert, CentreCollection, CurrentRisk, VerifiedReportCollection, WardCollection } from './types'
 
 const ONE_MINUTE = 60_000
 
@@ -49,5 +49,14 @@ export function useEvacuationCentres() {
     queryKey: ['evacuation-centres'],
     queryFn: ({ signal }) => getJson<CentreCollection>('/api/evacuation-centres/', signal),
     staleTime: 10 * ONE_MINUTE,
+  })
+}
+
+/** Citizen reports verified by an authority (last 48 hours), for the public map. */
+export function useVerifiedReports() {
+  return useQuery({
+    queryKey: ['reports', 'verified'],
+    queryFn: ({ signal }) => getJson<VerifiedReportCollection>('/api/reports/verified/', signal),
+    refetchInterval: ONE_MINUTE,
   })
 }

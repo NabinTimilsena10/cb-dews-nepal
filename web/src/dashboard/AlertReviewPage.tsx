@@ -333,6 +333,15 @@ function Details({ review }: { review: AlertReview }) {
         ))}
       </span>,
     ])
+  if (review.source_reports.length)
+    rows.push([
+      t('dashboard.review.fromReport'),
+      <span key="r" className="flex flex-wrap gap-2" data-testid="source-reports">
+        {review.source_reports.map((r) => (
+          <Link key={r.id} to={`/dashboard/reports/${r.id}`}>#{r.id}</Link>
+        ))}
+      </span>,
+    ])
   if (alert.cancelled_reason) rows.push([t('dashboard.review.cancelledReason'), alert.cancelled_reason])
 
   return (

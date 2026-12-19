@@ -51,8 +51,10 @@ Threshold(ward, hazard, metric RAIN_1H/RAIN_24H/RAIN_72H/RIVER_LEVEL) · RiskAss
 Alert(source_type, status DRAFT/APPROVED/PUBLISHED/CANCELLED, expires_at required, supersedes self-FK) <-> Ward (M2M)
   "Active" = PUBLISHED and expires_at in the future (no EXPIRED status). Status changes only via alerts/services.py.
 AuditLog(actor, action, target_type, target_id, details) written via audit.models.log_action()
-AlertDelivery(channel PUSH/SMS, status, provider_ref) · HazardReport(Point, ward auto-set via ST_Contains,
-status SUBMITTED/UNDER_REVIEW/VERIFIED/REJECTED) · ReportPhoto · EvacuationCentre · EmergencyContact
+AlertDelivery(channel PUSH/SMS, status, provider_ref) · HazardReport(Point, ward auto-set via ST_Contains (null =
+outside the pilot wards), status SUBMITTED/UNDER_REVIEW/VERIFIED/REJECTED/DUPLICATE, duplicate_of, is_simulated,
+alert = the DRAFT made from it) — status changes only via reports/services.py · ReportPhoto (cleaned JPEG, no
+EXIF, private) · EvacuationCentre · EmergencyContact
 SafetyGuideline(hazard, phase, language)
 
 ## How to work with the student

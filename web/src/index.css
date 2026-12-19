@@ -143,6 +143,17 @@
   box-shadow: 0 1px 5px rgb(0 0 0 / 0.45);
 }
 
+/* Verified community report on the public map: a dark rounded square (an evacuation centre is a
+   blue circle), with the same white outline so it stands out on any ward colour. */
+.report-marker {
+  display: grid;
+  place-items: center;
+  background: #1e293b;
+  border: 3px solid #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.45);
+}
+
 /* Base map only: grey and slightly faded, so OpenStreetMap's own red icons (hospitals,
    pharmacies) cannot be confused with our CRITICAL red. Wards and markers are in other
    panes, so they keep their colours. */

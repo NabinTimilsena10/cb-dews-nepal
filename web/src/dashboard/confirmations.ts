@@ -19,6 +19,10 @@ export interface Confirmation {
   needsReason: boolean
   /** Red confirm button for actions that cannot be undone and reach people. */
   danger: boolean
+  /** Wording of the required text field, when it is not "Reason for cancelling" (report notes). */
+  reasonLabel?: string
+  reasonHint?: string
+  reasonMissing?: string
 }
 
 export function wardNames(review: AlertReview, language: Language): string {

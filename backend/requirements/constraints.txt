@@ -1,0 +1,16 @@
+# Versions of packages we do NOT install directly, but that firebase-admin pulls in.
+# Without these pins pip picks the newest ones on every rebuild, and in December 2026 those
+# newest versions conflicted with each other ("ResolutionImpossible"), breaking the build.
+# These are the versions that were working. Raise them together, on purpose, when needed.
+google-api-core==2.46.2
+google-auth==2.63.7
+google-cloud-core==2.9.2
+google-cloud-firestore==2.34.3
+google-cloud-storage==3.18.2
+google-crc32c==1.9.1
+google-resumable-media==2.11.1
+googleapis-common-protos==1.76.0
+grpcio==1.86.1
+grpcio-status==1.86.1
+proto-plus==1.29.0
+protobuf==7.37.1

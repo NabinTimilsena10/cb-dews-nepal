@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css'
 
 import L from 'leaflet'
 import { Fragment } from 'react'
-import { House, Phone, Users } from 'lucide-react'
+import { House, MessageSquareWarning, Phone, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip } from 'react-leaflet'
 
@@ -13,19 +13,22 @@ import { EmptyState, ErrorState, LoadingRegion } from '@/components/States'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { localized, useLanguage } from '@/i18n'
-import { formatNumber } from '@/lib/format'
+import { formatDateTime, formatNumber } from '@/lib/format'
 import { pilotWardBounds } from '@/lib/geo'
-import { useCurrentRisk, useEvacuationCentres, useWards } from '@/lib/queries'
+import { useCurrentRisk, useEvacuationCentres, useVerifiedReports, useWards } from '@/lib/queries'
 import { combinedLevel, riskByWard } from '@/lib/risk'
 import { LEVELS_FOR_LEGEND, SEVERITY_STYLES } from '@/lib/severity'
-import type { CentreFeature, Level, RiskAssessment, WardFeature } from '@/lib/types'
+import type { CentreFeature, Level, RiskAssessment, VerifiedReportFeature, WardFeature } from '@/lib/types'
 
-/** /map — pilot wards coloured by current risk, and evacuation centres. */
+/** /map — pilot wards coloured by current risk, evacuation centres, and citizen reports that an
+ * authority has verified (last 48 hours). The reports layer is extra: if it fails to load, the
+ * rest of the map is still shown. */
 export default function MapPage() {
   const { t } = useTranslation()
   const wards = useWards()
   const centres = useEvacuationCentres()
   const risk = useCurrentRisk()
+  const reports = useVerifiedReports()
 
   const failed = [wards, centres, risk].find((query) => query.isError)
   const loading = wards.isPending || centres.isPending || risk.isPending
@@ -64,6 +67,8 @@ export default function MapPage() {
           wards={wards.data!.features}
           centres={centres.data!.features}
           risk={riskByWard(risk.data!.results)}
+          reports={reports.data?.features ?? []}
+          reportHours={reports.data?.hours ?? 48}
         />
       )}
     </div>
@@ -74,10 +79,14 @@ function MapWithPanels({
   wards,
   centres,
   risk,
+  reports,
+  reportHours,
 }: {
   wards: WardFeature[]
   centres: CentreFeature[]
   risk: Map<number, RiskAssessment[]>
+  reports: VerifiedReportFeature[]
+  reportHours: number
 }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
@@ -86,7 +95,7 @@ function MapWithPanels({
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
       <div className="h-[60vh] min-h-80 overflow-hidden rounded-lg border border-border shadow-sm lg:h-[70vh]">
-        <RiskMap wards={wards} centres={centres} risk={risk} levelOf={levelOf} />
+        <RiskMap wards={wards} centres={centres} risk={risk} levelOf={levelOf} reports={reports} />
       </div>
 
       <div className="flex flex-col gap-4">
@@ -106,6 +115,22 @@ function MapWithPanels({
               </li>
             ))}
           </ul>
+        </Card>
+
+        <Card className="gap-3" data-testid="verified-reports">
+          <h2 className="text-lg">{t('map.verifiedList', { hours: formatNumber(reportHours, language) })}</h2>
+          {reports.length === 0 ? (
+            <EmptyState>{t('map.noVerified', { hours: formatNumber(reportHours, language) })}</EmptyState>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {reports.map((report) => (
+                <li key={report.id}>
+                  <ReportDetails report={report} wardName={report.properties.ward ? wardNameOf(wards, report.properties.ward, language) : undefined} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">{t('map.reportNote')}</p>
         </Card>
 
         <Card className="gap-3">
@@ -132,11 +157,13 @@ function RiskMap({
   centres,
   risk,
   levelOf,
+  reports,
 }: {
   wards: WardFeature[]
   centres: CentreFeature[]
   risk: Map<number, RiskAssessment[]>
   levelOf: (ward: WardFeature) => Level
+  reports: VerifiedReportFeature[]
 }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
@@ -225,6 +252,31 @@ function RiskMap({
           </Popup>
         </Marker>
       ))}
+
+      {reports.map((report) => (
+        <Marker
+          key={`report-${report.id}`}
+          position={[report.geometry.coordinates[1], report.geometry.coordinates[0]]}
+          icon={REPORT_ICON}
+          title={`${t('map.verifiedReport')}: ${t(`hazard.${report.properties.hazard_type}`)}`}
+          alt={t('map.verifiedReport')}
+        >
+          <Popup minWidth={220} maxWidth={280}>
+            <div className="flex flex-col gap-2 pe-3">
+              <p className="!m-0 flex items-center gap-2 text-xs font-bold tracking-wide text-slate-800 uppercase">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-800 text-white">
+                  <MessageSquareWarning className="size-3.5" />
+                </span>
+                {t('map.verifiedReport')}
+              </p>
+              <ReportDetails
+                report={report}
+                wardName={report.properties.ward ? wardNames.get(report.properties.ward) : undefined}
+              />
+            </div>
+          </Popup>
+        </Marker>
+      ))}
     </MapContainer>
   )
 }
@@ -299,6 +351,27 @@ function CentreDetails({ centre, large = false }: { centre: CentreFeature; large
   )
 }
 
+function wardNameOf(wards: WardFeature[], id: number, language: 'en' | 'ne'): string | undefined {
+  const ward = wards.find((w) => w.id === id)
+  return ward ? localized(ward.properties, 'name', language) : undefined
+}
+
+/** A verified citizen report: hazard, when it was seen and verified. Never who sent it. */
+function ReportDetails({ report, wardName }: { report: VerifiedReportFeature; wardName?: string }) {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  const p = report.properties
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <HazardLabel hazard={p.hazard_type} className="font-semibold" />
+      {p.is_simulated && <DemoBadge className="text-xs" />}
+      <p className="!m-0 text-muted-foreground">{t('map.seen', { time: formatDateTime(p.observed_at, language) })}</p>
+      {p.verified_at && <p className="!m-0 text-muted-foreground">{t('map.verifiedAt', { time: formatDateTime(p.verified_at, language) })}</p>}
+      {wardName && <p className="!m-0 text-muted-foreground">{t('map.inWard', { ward: wardName })}</p>}
+    </div>
+  )
+}
+
 function Legend() {
   const { t } = useTranslation()
   return (
@@ -325,6 +398,12 @@ function Legend() {
           </span>
           <span className="text-sm font-semibold">{t('map.evacuationCentre')}</span>
         </li>
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="grid size-7 place-items-center rounded-md border-2 border-white bg-slate-800 shadow">
+            <MessageSquareWarning className="size-4 text-white" />
+          </span>
+          <span className="text-sm font-semibold">{t('map.verifiedReport')}</span>
+        </li>
       </ul>
       <p className="text-xs text-muted-foreground">{t('map.legendRule')}</p>
     </Card>
@@ -342,6 +421,18 @@ const POKHARA: [[number, number], [number, number]] = [
 
 /** Pixels kept free around the wards when zooming to them: more at the top for the labels. */
 const FIT_PADDING: L.FitBoundsOptions = { paddingTopLeft: [56, 64], paddingBottomRight: [56, 32] }
+
+/** A dark square with a white speech-bubble-with-warning icon: a verified community report.
+ * Square, not round, so it differs from an evacuation centre by shape as well as colour. */
+const REPORT_ICON = L.divIcon({
+  className: 'report-marker',
+  html:
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#ffffff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 15h.01"/><path d="M12 7v4"/></svg>',
+  iconSize: [32, 32],
+  iconAnchor: [16, 16],
+  popupAnchor: [0, -16],
+})
 
 /** A blue circle with a white house and white outline, drawn with HTML so no image files are needed. */
 const CENTRE_ICON = L.divIcon({

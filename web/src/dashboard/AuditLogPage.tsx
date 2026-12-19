@@ -140,7 +140,13 @@ function groups(actions: string[]) {
 function AuditRow({ entry }: { entry: AuditEntry }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
-  const isAlert = entry.target_type === 'alerts.Alert' && entry.target_id
+  // Alerts and citizen reports link to their own page; other records are shown as text.
+  const link =
+    entry.target_id && entry.target_type === 'alerts.Alert'
+      ? { to: `/dashboard/alerts/${entry.target_id}`, label: t('dashboard.audit.alertTarget', { id: entry.target_id }) }
+      : entry.target_id && entry.target_type === 'reports.HazardReport'
+        ? { to: `/dashboard/reports/${entry.target_id}`, label: t('dashboard.audit.reportTarget', { id: entry.target_id }) }
+        : null
   const details = Object.entries(entry.details)
 
   return (
@@ -162,10 +168,8 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
         <p className="flex flex-wrap items-center gap-2">
           <code className="rounded bg-muted px-1.5 py-0.5 font-semibold">{entry.action}</code>
           {entry.target_type &&
-            (isAlert ? (
-              <Link to={`/dashboard/alerts/${entry.target_id}`}>
-                {t('dashboard.audit.alertTarget', { id: entry.target_id })}
-              </Link>
+            (link ? (
+              <Link to={link.to}>{link.label}</Link>
             ) : (
               <span className="text-muted-foreground">
                 {entry.target_type} #{entry.target_id}

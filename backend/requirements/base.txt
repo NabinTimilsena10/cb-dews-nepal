@@ -1,4 +1,5 @@
 # Packages needed everywhere (development and production).
+-c constraints.txt  # fixed versions of indirect dependencies (see that file)
 Django==5.2.20
 djangorestframework==3.18.3
 psycopg[binary]==3.3.9
@@ -10,3 +11,4 @@ django-filter==26.2  # needed by djangorestframework-gis; also used for ?ward= f
 celery[redis]==5.7.0  # background tasks; [redis] adds the Redis client for the broker
 firebase-admin==7.8.0  # sends push notifications through Firebase Cloud Messaging (FCM)
 django-cors-headers==4.9.0  # lets the React dev server (another origin) call the API
+Pillow==13.0.0  # checks, cleans (removes EXIF/GPS) and shrinks hazard report photos

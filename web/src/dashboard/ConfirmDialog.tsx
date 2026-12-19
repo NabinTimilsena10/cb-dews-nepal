@@ -1,5 +1,5 @@
 import { TriangleAlert } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { reasonError, type Confirmation } from './confirmations'
  * A modal "are you sure?" window that states the consequence before an action.
  * Uses the browser's own <dialog>: it traps keyboard focus, Escape closes it, and screen
  * readers announce it. A reason field appears when confirmation.needsReason is true.
+ * children: extra fields shown above the reason (e.g. "duplicate of report #").
  */
 export function ConfirmDialog({
   confirmation,
@@ -19,12 +20,14 @@ export function ConfirmDialog({
   error,
   onConfirm,
   onClose,
+  children,
 }: {
   confirmation: Confirmation
   busy: boolean
   error?: string | null
   onConfirm: (reason: string) => void
   onClose: () => void
+  children?: ReactNode
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -47,7 +50,8 @@ export function ConfirmDialog({
     onConfirm(reason.trim())
   }
 
-  const reasonMessage = showReasonError && reasonError(reason) ? t('dashboard.confirm.reasonRequired') : undefined
+  const reasonMessage =
+    showReasonError && reasonError(reason) ? (confirmation.reasonMissing ?? t('dashboard.confirm.reasonRequired')) : undefined
   return (
     <dialog
       ref={ref}
@@ -71,8 +75,14 @@ export function ConfirmDialog({
             </li>
           ))}
         </ul>
+        {children}
         {confirmation.needsReason && (
-          <Field id={`${id}-reason`} label={t('dashboard.confirm.reason')} hint={t('dashboard.confirm.reasonHint')} error={reasonMessage}>
+          <Field
+            id={`${id}-reason`}
+            label={confirmation.reasonLabel ?? t('dashboard.confirm.reason')}
+            hint={confirmation.reasonHint ?? t('dashboard.confirm.reasonHint')}
+            error={reasonMessage}
+          >
             <Textarea
               id={`${id}-reason`}
               value={reason}

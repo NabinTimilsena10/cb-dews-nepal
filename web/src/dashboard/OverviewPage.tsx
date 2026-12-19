@@ -1,4 +1,4 @@
-import { ArrowRight, CircleCheck, CircleX, Clock, FilePen, Megaphone, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleX, Clock, FilePen, Megaphone, MessageSquareWarning, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react'
 import type * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -36,7 +36,10 @@ export function OverviewPage() {
       ) : overview.isError ? (
         <ApiErrorState error={overview.error} onRetry={() => void overview.refetch()} />
       ) : (
-        <AlertSummary alerts={overview.data.alerts} />
+        <>
+          <AlertSummary alerts={overview.data.alerts} />
+          <ReportSummary reports={overview.data.reports} />
+        </>
       )}
       <RiskTable />
       {overview.data && (
@@ -90,6 +93,41 @@ function AlertSummary({ alerts }: { alerts: Overview['alerts'] }) {
         </Link>
       </Card>
     </div>
+  )
+}
+
+/** "New reports awaiting review": citizen reports nobody has looked at yet. */
+function ReportSummary({ reports }: { reports: Overview['reports'] }) {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  const waiting = reports.submitted > 0
+  return (
+    <Link
+      to="/dashboard/reports?status=SUBMITTED"
+      data-testid="reports-awaiting"
+      className={cn(
+        'flex flex-col gap-2 rounded-lg border-2 p-5 text-foreground no-underline shadow-sm hover:no-underline',
+        waiting ? 'border-amber-500 bg-amber-50 hover:bg-amber-100' : 'border-border bg-card hover:bg-muted',
+      )}
+    >
+      <span className="flex items-center gap-3">
+        <MessageSquareWarning aria-hidden="true" className={cn('size-8 shrink-0', waiting ? 'text-amber-700' : 'text-muted-foreground')} />
+        <span className="text-2xl font-bold">
+          {waiting
+            ? t('dashboard.overview.reports', { count: reports.submitted, n: formatNumber(reports.submitted, language) })
+            : t('dashboard.overview.noReports')}
+        </span>
+      </span>
+      {reports.under_review > 0 && (
+        <span className="text-sm">
+          {t('dashboard.overview.reportsUnderReview', { count: reports.under_review, n: formatNumber(reports.under_review, language) })}
+        </span>
+      )}
+      <span className="inline-flex items-center gap-1 font-semibold text-brand">
+        {t('dashboard.overview.reviewReports')}
+        <ArrowRight aria-hidden="true" className="size-4" />
+      </span>
+    </Link>
   )
 }
 

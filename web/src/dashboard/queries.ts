@@ -7,7 +7,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError } from '@/lib/api'
 import { apiRequest } from '@/lib/auth'
 
-import type { AlertInput, AlertReview, AuditEntry, Overview, Page, Rainfall, StaffAlert, StatusAction } from './types'
+import type {
+  AlertInput, AlertReview, AuditEntry, Overview, Page, Rainfall, ReportDetail, ReportStatusAction, StaffAlert, StaffReport, StatusAction,
+} from './types'
 
 const ONE_MINUTE = 60_000
 
@@ -129,5 +131,86 @@ export function useAlertAction(id: number) {
         body: action === 'cancel' ? { reason } : undefined,
       }),
     onSettled: refreshAll, // also after an error: someone else may have changed the alert
+  })
+}
+
+// --- Citizen hazard reports ---
+
+export interface ReportFilters {
+  status?: string
+  hazard_type?: string
+  ward?: string
+  /** "true" = only reports outside the pilot wards */
+  outside?: string
+  /** Nepal dates, YYYY-MM-DD */
+  since?: string
+  until?: string
+}
+
+export function useStaffReports(filters: ReportFilters) {
+  return useQuery({
+    queryKey: ['staff', 'reports', filters],
+    queryFn: ({ signal }) => apiRequest<StaffReport[]>(`/api/reports/${queryString({ ...filters })}`, { signal }),
+    placeholderData: keepPreviousData,
+    refetchInterval: ONE_MINUTE,
+    retry,
+  })
+}
+
+export function useReportDetail(id: number) {
+  return useQuery({
+    queryKey: ['staff', 'reports', id, 'detail'],
+    queryFn: ({ signal }) => apiRequest<ReportDetail>(`/api/reports/${id}/`, { signal }),
+    retry,
+  })
+}
+
+/**
+ * A private photo as a data: URL. A normal <img src> cannot send the login token, so the photo
+ * is downloaded with it and handed to the <img> as data. Cached, so it is downloaded once.
+ */
+export function usePhoto(path: string) {
+  return useQuery({
+    queryKey: ['staff', 'photo', path],
+    queryFn: async ({ signal }) => {
+      const blob = await apiRequest<Blob>(path, { signal, responseType: 'blob' })
+      return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+    },
+    staleTime: Infinity, // a stored photo never changes
+    retry,
+  })
+}
+
+const REPORT_PATHS: Record<ReportStatusAction, string> = {
+  start_review: 'start-review',
+  verify: 'verify',
+  reject: 'reject',
+  duplicate: 'mark-duplicate',
+}
+
+export function useReportAction(id: number) {
+  const refreshAll = useRefreshAll()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ action, note, duplicateOf }: { action: ReportStatusAction; note?: string; duplicateOf?: number }) =>
+      apiRequest<ReportDetail>(`/api/reports/${id}/${REPORT_PATHS[action]}/`, {
+        method: 'POST',
+        body: action === 'start_review' ? undefined : { note: note ?? '', ...(action === 'duplicate' ? { duplicate_of: duplicateOf } : {}) },
+      }),
+    onSettled: () => Promise.all([refreshAll(), client.invalidateQueries({ queryKey: ['reports'] })]),
+  })
+}
+
+/** "Create draft alert" from a VERIFIED report. Returns the new DRAFT alert. */
+export function useCreateAlertFromReport(id: number) {
+  const refreshAll = useRefreshAll()
+  return useMutation({
+    mutationFn: () => apiRequest<StaffAlert>(`/api/reports/${id}/create-alert/`, { method: 'POST' }),
+    onSettled: refreshAll,
   })
 }
