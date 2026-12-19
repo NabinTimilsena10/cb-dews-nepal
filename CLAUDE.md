@@ -73,3 +73,17 @@ SafetyGuideline(hazard, phase, language)
 - NEVER run "docker compose down -v" or delete volumes without asking me first (it deletes the database).
 - Interactive commands that need my password (e.g. createsuperuser): give me the command instead of running it.
 - After I confirm a step works, you may commit with a clear message and push.
+
+## Verification
+- After each step, run the automated tests (docker compose exec backend pytest) AND a live
+  end-to-end check yourself against the running containers, then report the results:
+  docker compose exec backend python manage.py e2e_check [--with-risk]
+- Live checks use the dedicated test staff account (role AUTHORITY), with phone and password
+  from the .env variables E2E_STAFF_PHONE and E2E_STAFF_PASSWORD. Never use my personal account.
+  Create the test account if it is missing (e2e_check does this).
+- Test data must always be SIMULATED. Clean it up afterwards (cancel test alerts, clear simulated
+  rain) unless I ask to keep it (e2e_check does this; --keep leaves it).
+- Only ask me to check things you cannot check yourself (my phone, passwords, how something looks,
+  approving commits), and tell me exactly what to look for.
+- You may run adb reverse, flutter test, flutter analyze and flutter run on my phone
+  (device 9d09eea8) yourself.

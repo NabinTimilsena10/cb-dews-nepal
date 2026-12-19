@@ -146,6 +146,10 @@ USE_TZ = True
 # (a "four-eyes" check). Off by default because a small pilot may have only one officer.
 ALERT_REQUIRE_SECOND_APPROVER = env.bool("ALERT_REQUIRE_SECOND_APPROVER", default=False)
 
+# The dedicated test staff account used by "manage.py e2e_check" (never a personal account).
+E2E_STAFF_PHONE = env("E2E_STAFF_PHONE", default="")
+E2E_STAFF_PASSWORD = env("E2E_STAFF_PASSWORD", default="")
+
 # Celery (background jobs). Redis holds the queue. Results are not stored: tasks write
 # what happened to the database themselves (e.g. AlertDelivery rows).
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/0")

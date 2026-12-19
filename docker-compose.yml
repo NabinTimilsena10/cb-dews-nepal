@@ -18,6 +18,9 @@ x-django: &django
     CELERY_BROKER_URL: redis://redis:6379/0
     ALERT_REQUIRE_SECOND_APPROVER: ${ALERT_REQUIRE_SECOND_APPROVER:-False}
     FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-/app/secrets/firebase-service-account.json}
+    # Test staff account for "manage.py e2e_check" (empty = the check refuses to run)
+    E2E_STAFF_PHONE: ${E2E_STAFF_PHONE:-}
+    E2E_STAFF_PASSWORD: ${E2E_STAFF_PASSWORD:-}
   volumes:
     - ./backend:/app # code changes on your computer appear in the container
     # Secret keys, read-only, on top of the code folder. Ignored by Git and by Docker builds.
