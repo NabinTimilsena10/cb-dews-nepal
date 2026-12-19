@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.alerts",
     "apps.notifications",
     "apps.monitoring",
+    "apps.risk",
 ]
 
 MIDDLEWARE = [

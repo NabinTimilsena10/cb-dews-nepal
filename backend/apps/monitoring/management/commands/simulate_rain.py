@@ -8,7 +8,8 @@
     python manage.py simulate_rain --clear --ward 1   (one ward)
         Deletes SIMULATED readings. Open-Meteo (MODELLED) readings are never touched.
 
-Every run is written to the audit log.
+Every run is written to the audit log, and the risk engine is queued afterwards so the
+risk levels (and any automatic DRAFT alerts) follow the new data.
 """
 from datetime import timedelta
 
@@ -20,6 +21,7 @@ from apps.audit.models import log_action
 from apps.geo.models import Ward
 from apps.monitoring.models import MAX_RAINFALL_MM_PER_HOUR, MonitoringPoint, Reading, ReadingSource
 from apps.monitoring.services import save_readings
+from apps.risk.tasks import queue_risk_engine
 
 MAX_HOURS = 168  # one week
 
@@ -44,6 +46,7 @@ class Command(BaseCommand):
             self.clear(ward)
         else:
             self.simulate(ward, options["mm_per_hour"], options["hours"])
+        queue_risk_engine()  # runs after this command's transaction is saved
 
     def simulate(self, ward, mm, hours):
         if ward is None or mm is None or hours is None:
