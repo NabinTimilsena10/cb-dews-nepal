@@ -14,6 +14,11 @@ class AppStrings {
   String get appName => 'CB-DEWS Nepal';
   String get activeAlerts => _ne ? 'सक्रिय चेतावनीहरू' : 'Active alerts';
   String get noActiveAlerts => _ne ? 'हाल कुनै सक्रिय चेतावनी छैन' : 'No active alerts';
+  String get noActiveAlertsForMyWards => _ne
+      ? 'तपाईंका वडाहरूमा हाल कुनै सक्रिय चेतावनी छैन'
+      : 'No active alerts for your wards';
+  String get myWards => _ne ? 'मेरा वडा' : 'My wards';
+  String get allWards => _ne ? 'सबै वडा' : 'All wards';
   String get pullToRefresh =>
       _ne ? 'ताजा गर्न तल तान्नुहोस्' : 'Pull down to refresh';
   String get retry => _ne ? 'फेरि प्रयास गर्नुहोस्' : 'Try again';

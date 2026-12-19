@@ -1,35 +1,9 @@
-import 'dart:convert';
-
-import 'package:cb_dews_nepal/core/api_client.dart';
 import 'package:cb_dews_nepal/core/errors.dart';
-import 'package:cb_dews_nepal/features/alerts/alerts_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
+import '../../fake_api.dart';
 import '../../fixtures.dart';
-
-/// Builds a repository whose HTTP calls are answered by [handler] instead of a real server.
-AlertsRepository repoWith(Future<http.Response> Function(http.Request) handler) =>
-    AlertsRepository(ApiClient(baseUrl: 'http://localhost:8000', httpClient: MockClient(handler)));
-
-http.Response jsonResponse(Object body, [int status = 200]) => http.Response.bytes(
-      utf8.encode(jsonEncode(body)), // bytes, so Nepali text is sent as real UTF-8
-      status,
-      headers: {'content-type': 'application/json'},
-    );
-
-const wardsGeoJson = {
-  'type': 'FeatureCollection',
-  'features': [
-    {
-      'id': 1,
-      'type': 'Feature',
-      'geometry': null,
-      'properties': {'name_en': 'Demo Ward A', 'name_ne': 'डेमो वडा A'},
-    },
-  ],
-};
 
 void main() {
   test('loads alerts and ward names', () async {
@@ -44,6 +18,46 @@ void main() {
     expect(data.alerts, hasLength(1));
     expect(data.alerts.first.titleNe, contains('बाढी')); // UTF-8 decoded correctly
     expect(data.wards[1]?.nameEn, 'Demo Ward A');
+  });
+
+  test('without wardIds asks for all active alerts (no ward filter)', () async {
+    final asked = <Uri>[];
+    final repo = repoWith((req) async {
+      if (req.url.path == '/api/wards/') return jsonResponse(wardsGeoJson);
+      asked.add(req.url);
+      return jsonResponse([simulatedAlertJson()]);
+    });
+
+    await repo.fetchActiveAlerts();
+
+    expect(asked, hasLength(1));
+    expect(asked.single.queryParameters, isEmpty);
+  });
+
+  test('with wardIds asks once per ward, merges, removes duplicates, newest first', () async {
+    // Alert 1 covers wards 1 and 2, so both answers contain it.
+    final older = simulatedAlertJson(); // id 1, published 2026-12-18 21:22
+    final newer = {...simulatedAlertJson(), 'id': 2, 'wards': [2], 'published_at': '2026-12-19T08:00:00+05:45'};
+    final asked = <String?>[];
+    final repo = repoWith((req) async {
+      if (req.url.path == '/api/wards/') return jsonResponse(wardsGeoJson);
+      final ward = req.url.queryParameters['ward'];
+      asked.add(ward);
+      return jsonResponse(ward == '1' ? [older] : [newer, older]);
+    });
+
+    final data = await repo.fetchActiveAlerts(wardIds: [1, 2]);
+
+    expect(asked, unorderedEquals(['1', '2']));
+    expect([for (final a in data.alerts) a.id], [2, 1]);
+  });
+
+  test('with wardIds, one ward failing fails the whole load (no half list)', () async {
+    final repo = repoWith((req) async => req.url.queryParameters['ward'] == '2'
+        ? http.Response('oops', 500)
+        : jsonResponse([simulatedAlertJson()]));
+
+    expect(repo.fetchActiveAlerts(wardIds: [1, 2]), throwsA(isA<ServerException>()));
   });
 
   test('still shows alerts when ward names fail to load', () async {

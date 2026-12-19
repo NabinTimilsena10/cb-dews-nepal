@@ -31,6 +31,9 @@ class PushService {
   /// Called with an alert id when the user taps an alert notification.
   void Function(int alertId)? onOpenAlert;
 
+  /// Called when a push message arrives while the app is open (e.g. to refresh the list).
+  void Function()? onAlertReceived;
+
   String? _fid;
   UserSettings? _settings;
 
@@ -118,6 +121,7 @@ class PushService {
   }
 
   Future<void> _showWhileOpen(RemoteMessage message) async {
+    onAlertReceived?.call(); // an alert was published, changed or cancelled: reload the list
     final notification = message.notification;
     if (notification == null) return;
     final alertId = parseAlertId(message.data['alert_id']);

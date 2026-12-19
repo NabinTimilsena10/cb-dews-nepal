@@ -18,23 +18,44 @@ class AlertsRepository {
 
   final ApiClient _api;
 
-  Future<ActiveAlertsData> fetchActiveAlerts() async {
-    // Start both requests at once.
-    final alertsFuture = _api.getJson('/api/alerts/active/');
+  /// Alerts in effect now. With [wardIds], only alerts for those wards; null means all wards.
+  ///
+  /// The API filters by one ward at a time (`?ward=<id>`), so for several wards we ask
+  /// once per ward, all at the same time, then merge. An alert covering two of the
+  /// wards comes back twice, so duplicates are removed by id.
+  Future<ActiveAlertsData> fetchActiveAlerts({List<int>? wardIds}) async {
+    // Start all requests at once.
     final wardsFuture = fetchWardNames();
+    final lists = await Future.wait([
+      if (wardIds == null)
+        _fetchAlertList('/api/alerts/active/')
+      else
+        for (final id in wardIds) _fetchAlertList('/api/alerts/active/?ward=$id'),
+    ]);
 
-    final json = await alertsFuture;
+    final byId = <int, Alert>{
+      for (final list in lists)
+        for (final alert in list) alert.id: alert,
+    };
+    // Newest first, like the server's own order.
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    final alerts = byId.values.toList()
+      ..sort((a, b) => (b.publishedAt ?? epoch).compareTo(a.publishedAt ?? epoch));
+    return ActiveAlertsData(alerts: alerts, wards: await wardsFuture);
+  }
+
+  Future<List<Alert>> _fetchAlertList(String path) async {
+    final json = await _api.getJson(path);
     if (json is! List) {
       throw const DataFormatException('expected a list of alerts');
     }
-    final alerts = [
+    return [
       for (final item in json)
         if (item is Map<String, dynamic>)
           Alert.fromJson(item)
         else
           throw const DataFormatException('alert is not a JSON object'),
     ];
-    return ActiveAlertsData(alerts: alerts, wards: await wardsFuture);
   }
 
   /// One alert by id (`GET /api/alerts/<id>/`), e.g. after tapping a notification.

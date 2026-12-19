@@ -29,19 +29,33 @@ class _CbDewsAppState extends State<CbDewsApp> {
   final _navigator = GlobalKey<NavigatorState>();
   late UserSettings? _settings = widget.settingsStore.load();
 
+  /// Tells the Active Alerts list to reload (push arrived, notification tapped).
+  final _refreshAlerts = RefreshSignal();
+
   @override
   void initState() {
     super.initState();
     final push = widget.push;
     if (push == null) return;
-    push.onOpenAlert = _openAlert;
+    push.onOpenAlert = (alertId) {
+      _openAlert(alertId);
+      _refreshAlerts.request(); // the list behind the detail screen is up to date too
+    };
+    push.onAlertReceived = _refreshAlerts.request;
     final settings = _settings;
     if (settings != null) push.start(settings);
     // Started by tapping a notification? Open that alert once the first screen is up.
+    // (No refresh needed: the list was just created and is loading already.)
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final alertId = await push.launchAlertId();
       if (alertId != null) _openAlert(alertId);
     });
+  }
+
+  @override
+  void dispose() {
+    _refreshAlerts.dispose();
+    super.dispose();
   }
 
   AppLanguage get _language => _settings?.language ?? AppLanguage.ne;
@@ -59,6 +73,8 @@ class _CbDewsAppState extends State<CbDewsApp> {
           : ActiveAlertsScreen(
               repository: widget.alertsRepository,
               language: settings.language,
+              wardIds: settings.wardIds,
+              refreshSignal: _refreshAlerts,
               onLanguageChanged: (l) => _save(settings.copyWith(language: l)),
               onOpenSettings: _openSettings,
             ),

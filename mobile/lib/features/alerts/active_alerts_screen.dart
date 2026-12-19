@@ -1,28 +1,47 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors.dart';
 import '../../core/language.dart';
 import '../../core/language_toggle.dart';
+import '../../core/single_flight.dart';
 import 'alerts_repository.dart';
 import 'widgets/alert_card.dart';
 
-/// Lists alerts in effect now. States: loading -> list / empty / error.
-/// Pull down to refresh.
+/// Lets code outside the screen (push messages, notification taps) ask the list to reload.
+class RefreshSignal extends ChangeNotifier {
+  void request() => notifyListeners();
+}
+
+/// Lists alerts in effect now, for the user's wards or for all wards.
+/// States: loading -> list / empty / error.
+///
+/// The list reloads when: pulled down, the app comes back to the foreground,
+/// [refreshSignal] fires, or the wards/filter change. Triggers that happen at the
+/// same time share one request (see SingleFlight).
 class ActiveAlertsScreen extends StatefulWidget {
   const ActiveAlertsScreen({
     super.key,
     required this.repository,
     required this.language,
+    required this.wardIds,
     required this.onLanguageChanged,
     this.onOpenSettings,
+    this.refreshSignal,
   });
 
   final AlertsRepository repository;
   final AppLanguage language;
+
+  /// The wards chosen in setup, used by "My wards".
+  final List<int> wardIds;
   final ValueChanged<AppLanguage> onLanguageChanged;
 
   /// Opens the language and ward settings. No settings icon if null.
   final VoidCallback? onOpenSettings;
+
+  /// Fired from outside to reload the list, e.g. when a push arrives.
+  final RefreshSignal? refreshSignal;
 
   @override
   State<ActiveAlertsScreen> createState() => _ActiveAlertsScreenState();
@@ -31,25 +50,77 @@ class ActiveAlertsScreen extends StatefulWidget {
 class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
   ActiveAlertsData? _data; // last successful result
   AppException? _error; // last error, if the last load failed
-  bool _loading = true; // first load only; refreshes use the pull-down spinner
+  bool _loading = true; // first load (or filter change) only; refreshes keep the list on screen
+  bool _showAll = false; // default: only the user's own wards
+
+  final _singleFlight = SingleFlight<String>();
+  late final AppLifecycleListener _lifecycle;
+
+  /// Identifies which list is shown, e.g. "all" or "wards:1,2".
+  String get _scope => _showAll ? 'all' : 'wards:${widget.wardIds.join(',')}';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    widget.refreshSignal?.addListener(_refresh);
+    _refresh();
   }
 
-  Future<void> _load() async {
+  @override
+  void didUpdateWidget(ActiveAlertsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      oldWidget.refreshSignal?.removeListener(_refresh);
+      widget.refreshSignal?.addListener(_refresh);
+    }
+    // Wards changed in settings: the "My wards" list is now a different list.
+    // (No setState here: the screen is rebuilt right after didUpdateWidget anyway.)
+    if (!_showAll && !listEquals(oldWidget.wardIds, widget.wardIds)) _startOver();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    widget.refreshSignal?.removeListener(_refresh);
+    super.dispose();
+  }
+
+  /// Reload the list. If a reload of the same list is already running, wait for that one.
+  Future<void> _refresh() {
+    final scope = _scope;
+    return _singleFlight.run(scope, () => _load(scope));
+  }
+
+  /// Switch to a different list: show the spinner (not the old list) and load it.
+  void _startOver() {
+    _data = null;
+    _error = null;
+    _loading = true;
+    _refresh();
+  }
+
+  void _setShowAll(bool showAll) {
+    if (showAll == _showAll) return;
+    setState(() {
+      _showAll = showAll;
+      _startOver();
+    });
+  }
+
+  Future<void> _load(String scope) async {
+    final wardIds = _showAll ? null : widget.wardIds;
     try {
-      final data = await widget.repository.fetchActiveAlerts();
-      if (!mounted) return;
+      final data = await widget.repository.fetchActiveAlerts(wardIds: wardIds);
+      // The user switched lists while this was loading: this result is for the old list.
+      if (!mounted || scope != _scope) return;
       setState(() {
         _data = data;
         _error = null;
         _loading = false;
       });
     } on AppException catch (e) {
-      if (!mounted) return;
+      if (!mounted || scope != _scope) return;
       setState(() {
         _error = e;
         _loading = false;
@@ -82,9 +153,29 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
             ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(onRefresh: _load, child: _buildList(strings)),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: false, label: Text(strings.myWards), icon: const Icon(Icons.home_outlined)),
+                  ButtonSegment(value: true, label: Text(strings.allWards), icon: const Icon(Icons.map_outlined)),
+                ],
+                selected: {_showAll},
+                onSelectionChanged: (selection) => _setShowAll(selection.first),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(onRefresh: _refresh, child: _buildList(strings)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -96,7 +187,12 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
     if (data == null && _error != null) {
       children = [_ErrorState(message: strings.errorMessage(_error!), strings: strings, onRetry: _retry)];
     } else if (data == null || data.alerts.isEmpty) {
-      children = [_EmptyState(strings: strings)];
+      children = [
+        _EmptyState(
+          message: _showAll ? strings.noActiveAlerts : strings.noActiveAlertsForMyWards,
+          strings: strings,
+        ),
+      ];
     } else {
       children = [
         for (final alert in data.alerts)
@@ -124,13 +220,14 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
 
   void _retry() {
     setState(() => _loading = true);
-    _load();
+    _refresh();
   }
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.strings});
+  const _EmptyState({required this.message, required this.strings});
 
+  final String message;
   final AppStrings strings;
 
   @override
@@ -141,7 +238,7 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(Icons.check_circle_outline, size: 64, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 12),
-          Text(strings.noActiveAlerts, style: Theme.of(context).textTheme.titleMedium),
+          Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(strings.pullToRefresh, style: Theme.of(context).textTheme.bodySmall),
         ],
