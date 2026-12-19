@@ -1,6 +1,33 @@
 # Development services for CB-DEWS Nepal.
 # Values written as ${NAME} are read from the .env file in this folder.
-# The worker and beat services are added in a later step.
+# The beat service (scheduled jobs) is added in a later step.
+
+# Settings shared by the backend (web) and worker containers: same image, code and variables.
+x-django: &django
+  build: ./backend
+  restart: unless-stopped
+  environment:
+    DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.dev}
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Add DJANGO_SECRET_KEY to .env (see .env.example)}
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+    POSTGRES_DB: ${POSTGRES_DB}
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # Inside Docker the database is always at db:5432, whatever POSTGRES_PORT is in .env
+    POSTGRES_HOST: db
+    POSTGRES_PORT: 5432
+    CELERY_BROKER_URL: redis://redis:6379/0
+    ALERT_REQUIRE_SECOND_APPROVER: ${ALERT_REQUIRE_SECOND_APPROVER:-False}
+    FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-/app/secrets/firebase-service-account.json}
+  volumes:
+    - ./backend:/app # code changes on your computer appear in the container
+    # Secret keys, read-only, on top of the code folder. Ignored by Git and by Docker builds.
+    - ./backend/secrets:/app/secrets:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
 
 services:
   db:
@@ -33,26 +60,15 @@ services:
       retries: 5
 
   backend:
-    build: ./backend
-    restart: unless-stopped
-    environment:
-      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.dev}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Add DJANGO_SECRET_KEY to .env (see .env.example)}
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      # Inside Docker the database is always at db:5432, whatever POSTGRES_PORT is in .env
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-      ALERT_REQUIRE_SECOND_APPROVER: ${ALERT_REQUIRE_SECOND_APPROVER:-False}
+    <<: *django
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
-    volumes:
-      - ./backend:/app # code changes on your computer appear in the container
-    depends_on:
-      db:
-        condition: service_healthy
+
+  # Runs background jobs (e.g. sending push notifications) taken from the Redis queue.
+  # It does not reload on code changes: run "docker compose restart worker" after editing tasks.
+  worker:
+    <<: *django
+    command: celery -A config worker -l info
 
 volumes:
   postgres_data:

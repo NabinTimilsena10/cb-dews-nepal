@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "apps.geo",
     "apps.audit",
     "apps.alerts",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -106,6 +107,8 @@ REST_FRAMEWORK = {
         "register_ip": "20/hour",
         "login_ip": "30/min",
         "login_phone": "5/min",
+        # The app re-registers its push token on start-up, and many phones share an IP.
+        "device_ip": "120/hour",
     },
     # 0 = no proxy in front of Django, so ignore the X-Forwarded-For header, which
     # attackers can fake. Change this if a proxy such as Nginx is added at deployment.
@@ -139,6 +142,17 @@ USE_TZ = True
 # Alerts: when True, the person who created an alert cannot also approve it
 # (a "four-eyes" check). Off by default because a small pilot may have only one officer.
 ALERT_REQUIRE_SECOND_APPROVER = env.bool("ALERT_REQUIRE_SECOND_APPROVER", default=False)
+
+# Celery (background jobs). Redis holds the queue. Results are not stored: tasks write
+# what happened to the database themselves (e.g. AlertDelivery rows).
+CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/0")
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+# Firebase Cloud Messaging: path (inside the container) to the service account JSON key.
+# Empty or missing file = push is not sent and every delivery is marked FAILED with the reason.
+FIREBASE_CREDENTIALS_FILE = env("FIREBASE_CREDENTIALS_FILE", default="")
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

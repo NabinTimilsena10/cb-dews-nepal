@@ -11,6 +11,10 @@ google-services.json
 GoogleService-Info.plist
 *firebase-adminsdk*.json
 *service-account*.json
+# Backend secrets folder (Firebase service account key). Never committed.
+/backend/secrets/
+# Mobile Firebase config, listed by exact path as well as by name above.
+/mobile/android/app/google-services.json
 
 # --- Python / Django (backend/) ---
 # Migrations are NOT ignored: they must be committed.

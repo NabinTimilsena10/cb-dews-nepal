@@ -5,3 +5,5 @@ venv/
 .env
 media/
 staticfiles/
+# Secret keys are mounted at run time (docker-compose.yml), never copied into the image.
+secrets/

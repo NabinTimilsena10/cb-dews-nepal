@@ -4,13 +4,14 @@ none of them change an alert's status any other way.
     DRAFT ──approve──> APPROVED ──publish──> PUBLISHED
       └─────────────────┴──────────cancel──────┴──> CANCELLED (a reason is required)
 
-Every action is written to the audit log.
+Every action is written to the audit log. Publishing also queues the push notifications.
 """
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from apps.audit.models import log_action
+from apps.notifications.tasks import send_alert_push
 
 from .models import Alert
 
@@ -90,6 +91,11 @@ def publish_alert(alert, user):
     alert.published_at = timezone.now()
     alert.save()
     log_action(user, "alert.publish", alert, {"from": Status.APPROVED, "to": Status.PUBLISHED})
+    # Queue the push only after the transaction is saved, so the worker never sees an
+    # unpublished alert. robust=True: if Redis is down, the error is logged and the
+    # publish still succeeds (the alert is already visible in the app and on the web).
+    alert_id = alert.pk
+    transaction.on_commit(lambda: send_alert_push.delay(alert_id), robust=True)
     return alert
 
 

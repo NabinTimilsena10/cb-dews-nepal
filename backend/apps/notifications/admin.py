@@ -1,0 +1,45 @@
+"""Admin pages for devices and deliveries. Both are view-only records: devices come from
+the app and deliveries from the sending task, so nobody edits them by hand."""
+from django.contrib import admin
+
+from .models import AlertDelivery, Device
+
+
+@admin.register(Device)
+class DeviceAdmin(admin.ModelAdmin):
+    list_display = ["__str__", "platform", "language", "ward_list", "user", "is_active", "last_seen"]
+    list_filter = ["is_active", "platform", "language", "wards"]
+    readonly_fields = ["fcm_token", "platform", "user", "language", "wards", "last_seen", "created_at"]
+    fields = readonly_fields + ["is_active"]  # staff may only switch a device off or on
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("user").prefetch_related("wards")
+
+    @admin.display(description="Wards")
+    def ward_list(self, device):
+        return ", ".join(ward.name_en for ward in device.wards.all())
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(AlertDelivery)
+class AlertDeliveryAdmin(admin.ModelAdmin):
+    list_display = ["alert", "device", "channel", "status", "attempts", "sent_at", "short_error"]
+    list_filter = ["status", "channel"]
+    list_select_related = ["alert", "device"]
+    search_fields = ["provider_ref", "error"]
+    date_hierarchy = "created_at"
+
+    @admin.display(description="Error")
+    def short_error(self, delivery):
+        return delivery.error[:80]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

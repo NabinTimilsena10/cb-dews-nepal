@@ -1,0 +1,123 @@
+"""The rules for devices and push deliveries. Views and tasks call these functions."""
+import logging
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.alerts.models import Alert
+
+from . import fcm
+from .models import AlertDelivery, Device
+
+logger = logging.getLogger(__name__)
+
+Status = AlertDelivery.Status
+PUSH = AlertDelivery.Channel.PUSH
+
+
+# --- Devices ---
+
+
+@transaction.atomic
+def register_device(token, platform, language, wards, user=None):
+    """Create or update the device with this token. Returns (device, created).
+
+    Registering again (e.g. every time the app starts) updates the language and wards
+    and switches the device back on. user is None for people without an account; an
+    anonymous re-register keeps any earlier link to an account.
+    """
+    values = {"platform": platform, "language": language, "is_active": True, "last_seen": timezone.now()}
+    if user is not None:
+        values["user"] = user
+    device, created = Device.objects.update_or_create(fcm_token=token, defaults=values)
+    device.wards.set(wards)
+    return device, created
+
+
+def unregister_device(token):
+    """Stop sending to this device and unlink it from any account. The row is kept so the
+    delivery history stays complete. Unknown tokens are ignored."""
+    Device.objects.filter(fcm_token=token).update(is_active=False, user=None)
+
+
+# --- Sending an alert ---
+
+
+def deliver_push(alert_id, last_try=False):
+    """Send one alert by push to every active device subscribed to any of its wards.
+
+    Safe to run more than once: a device gets one AlertDelivery row per alert, and only
+    QUEUED rows are sent, so SENT and FAILED rows are never sent again.
+
+    Returns how many deliveries hit a temporary error and are still QUEUED, so the task
+    can try again later. When last_try is True those are marked FAILED instead.
+    """
+    alert = Alert.objects.get(pk=alert_id)
+    queued = AlertDelivery.objects.filter(alert=alert, channel=PUSH, status=Status.QUEUED)
+
+    if not alert.is_active:
+        queued.update(status=Status.FAILED, error="Alert is no longer active (cancelled or expired); not sent.")
+        return 0
+
+    # One QUEUED row per subscribed device. ignore_conflicts skips devices that already
+    # have a row from an earlier run (the unique constraint), so nothing is duplicated.
+    devices = Device.objects.filter(is_active=True, wards__in=alert.wards.all()).distinct()
+    AlertDelivery.objects.bulk_create(
+        [AlertDelivery(alert=alert, device=device, channel=PUSH) for device in devices], ignore_conflicts=True
+    )
+    queued.filter(device__is_active=False).update(
+        status=Status.FAILED, error="Device was unregistered before the alert was sent."
+    )
+
+    pending = list(queued.select_related("device"))
+    if not pending:
+        return 0
+
+    try:
+        app = fcm.get_app()
+    except fcm.FirebaseNotConfigured as error:
+        # Do not crash and do not pretend: record exactly why nothing was sent.
+        logger.warning("Push for alert %s not sent: %s", alert.pk, error)
+        queued.update(status=Status.FAILED, error=str(error))
+        return 0
+
+    for start in range(0, len(pending), fcm.MAX_BATCH):
+        _send_batch(alert, pending[start : start + fcm.MAX_BATCH], app, last_try)
+
+    return queued.count()
+
+
+def _send_batch(alert, batch, app, last_try):
+    messages = [fcm.build_message(alert, delivery.device) for delivery in batch]
+    try:
+        responses = fcm.send(messages, app)
+    except Exception as error:  # the whole call failed, e.g. no network: treat as temporary
+        logger.exception("Push batch for alert %s failed", alert.pk)
+        responses = [None] * len(batch)
+        batch_error = error
+    else:
+        batch_error = None
+
+    now = timezone.now()
+    dead_devices = []
+    for delivery, response in zip(batch, responses):
+        delivery.attempts += 1
+        delivery.updated_at = now  # bulk_update() does not fill auto_now fields itself
+        error = batch_error if response is None else response.exception
+        if response is not None and response.success:
+            delivery.status, delivery.provider_ref, delivery.sent_at, delivery.error = Status.SENT, response.message_id, now, ""
+        elif isinstance(error, fcm.DEAD_TOKEN_ERRORS):
+            delivery.status, delivery.error = Status.FAILED, f"Invalid or unregistered token: {error}"
+            dead_devices.append(delivery.device_id)
+        elif isinstance(error, fcm.TEMPORARY_ERRORS) or response is None:
+            if last_try:
+                delivery.status = Status.FAILED
+                delivery.error = f"Gave up after {delivery.attempts} attempts: {error}"
+            else:
+                delivery.error = f"Temporary error, will retry: {error}"  # stays QUEUED
+        else:
+            delivery.status, delivery.error = Status.FAILED, f"{type(error).__name__}: {error}"
+
+    AlertDelivery.objects.bulk_update(batch, ["status", "provider_ref", "sent_at", "error", "attempts", "updated_at"])
+    if dead_devices:
+        Device.objects.filter(pk__in=dead_devices).update(is_active=False)
