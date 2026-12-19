@@ -1,8 +1,7 @@
 # Development services for CB-DEWS Nepal.
 # Values written as ${NAME} are read from the .env file in this folder.
-# The beat service (scheduled jobs) is added in a later step.
 
-# Settings shared by the backend (web) and worker containers: same image, code and variables.
+# Settings shared by the backend (web), worker and beat containers: same image, code and variables.
 x-django: &django
   build: ./backend
   restart: unless-stopped
@@ -69,6 +68,14 @@ services:
   worker:
     <<: *django
     command: celery -A config worker -l info
+
+  # The timetable: puts scheduled jobs on the queue (e.g. the Open-Meteo download every
+  # 15 minutes, see CELERY_BEAT_SCHEDULE in settings). The worker then runs them.
+  # Run only ONE beat, otherwise every job is queued twice.
+  # Its small state file goes in /tmp so it is not written into the code folder.
+  beat:
+    <<: *django
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
 
 volumes:
   postgres_data:

@@ -3,6 +3,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 # The backend/ folder.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -32,6 +33,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.alerts",
     "apps.notifications",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
@@ -149,6 +151,16 @@ CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/0")
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+# Celery Beat (the "beat" container) starts these jobs on a timetable.
+CELERY_BEAT_SCHEDULE = {
+    "ingest-open-meteo": {
+        "task": "apps.monitoring.tasks.ingest_open_meteo",
+        "schedule": crontab(minute="*/15"),  # at :00, :15, :30 and :45
+        # If the worker is down, drop old jobs instead of running a pile of them later.
+        "options": {"expires": 10 * 60},
+    },
+}
 
 # Firebase Cloud Messaging: path (inside the container) to the service account JSON key.
 # Empty or missing file = push is not sent and every delivery is marked FAILED with the reason.
