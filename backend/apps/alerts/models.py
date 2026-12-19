@@ -19,6 +19,17 @@ class AlertQuerySet(models.QuerySet):
         """
         return self.filter(status=Alert.Status.PUBLISHED, expires_at__gt=timezone.now())
 
+    def open(self):
+        """Alerts that still matter: drafts and approved alerts that can still go out, and active ones.
+
+        Together with history() this splits every alert into exactly one of the two lists.
+        """
+        return self.exclude(status=Alert.Status.CANCELLED).filter(expires_at__gt=timezone.now())
+
+    def history(self):
+        """Alerts that are finished: cancelled, or past their expiry time (whatever the status)."""
+        return self.filter(Q(status=Alert.Status.CANCELLED) | Q(expires_at__lte=timezone.now()))
+
 
 class Alert(models.Model):
     class Hazard(models.TextChoices):

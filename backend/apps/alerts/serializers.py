@@ -32,11 +32,12 @@ class StaffAlertSerializer(serializers.ModelSerializer):
 
     wards = serializers.PrimaryKeyRelatedField(queryset=Ward.objects.all(), many=True, allow_empty=False)
     is_active = serializers.BooleanField(read_only=True)
+    is_test_run = serializers.SerializerMethodField()
 
     class Meta:
         model = Alert
         fields = [
-            "id", *CONTENT_FIELDS, "wards", "expires_at", "supersedes", "status", "is_active",
+            "id", *CONTENT_FIELDS, "wards", "expires_at", "supersedes", "status", "is_active", "is_test_run",
             "created_by", "approved_by", "approved_at", "published_at", "cancelled_reason",
             "created_at", "updated_at",
         ]
@@ -45,9 +46,24 @@ class StaffAlertSerializer(serializers.ModelSerializer):
             "cancelled_reason", "created_at", "updated_at",
         ]
 
+    def get_is_test_run(self, alert) -> bool:
+        """True when an automated test account (e2e_check, Playwright) created this alert."""
+        return bool(alert.created_by and alert.created_by.is_test_account)
+
     def validate_expires_at(self, value):
         if value <= timezone.now():
             raise serializers.ValidationError("expires_at must be in the future.")
+        return value
+
+    def validate_source_type(self, value):
+        # AUTO_THRESHOLD means "made by the threshold engine". A person cannot use that
+        # label (decision D4: the source shown to the public must be true). An engine draft
+        # keeps it when its text is edited.
+        current = getattr(self.instance, "source_type", None)
+        if value == Alert.SourceType.AUTO_THRESHOLD and current != Alert.SourceType.AUTO_THRESHOLD:
+            raise serializers.ValidationError("Only the threshold engine creates AUTO_THRESHOLD alerts.")
+        if current == Alert.SourceType.AUTO_THRESHOLD and value != current:
+            raise serializers.ValidationError("The source of an automatic draft cannot be changed.")
         return value
 
     def validate_supersedes(self, value):

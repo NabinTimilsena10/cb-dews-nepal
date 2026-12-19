@@ -17,6 +17,7 @@ def test_creates_the_authority_test_account_when_missing():
     user, created = ensure_staff_account(PHONE, PASSWORD)
     assert created
     assert (user.role, user.full_name, user.is_superuser) == ("AUTHORITY", STAFF_NAME, False)
+    assert user.is_test_account
     assert user.check_password(PASSWORD)
 
 
@@ -25,6 +26,13 @@ def test_reuses_the_existing_test_account():
     second, created = ensure_staff_account(PHONE, PASSWORD)
     assert second == first and not created
     assert User.objects.count() == 1
+
+
+def test_flags_a_test_account_made_before_the_flag_existed():
+    User.objects.create_user(PHONE, PASSWORD, full_name=STAFF_NAME, role="AUTHORITY")
+    user, _ = ensure_staff_account(PHONE, PASSWORD)
+    user.refresh_from_db()
+    assert user.is_test_account
 
 
 @pytest.mark.parametrize("phone, password", [("", PASSWORD), (PHONE, "")])

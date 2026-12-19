@@ -35,6 +35,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -84,7 +85,9 @@ def ensure_staff_account(phone, password):
     if user is None:
         try:
             validate_password(password, User(phone=phone, full_name=STAFF_NAME))
-            user = User.objects.create_user(phone, password, full_name=STAFF_NAME, role=User.Role.AUTHORITY)
+            user = User.objects.create_user(
+                phone, password, full_name=STAFF_NAME, role=User.Role.AUTHORITY, is_test_account=True
+            )
         except ValidationError as error:
             raise CommandError("Cannot create the test staff account: " + " ".join(error.messages))
         return user, True
@@ -96,6 +99,9 @@ def ensure_staff_account(phone, password):
         )
     if not user.is_active:
         raise CommandError(f"The test staff account {user.phone} is switched off (is_active=False).")
+    if not user.is_test_account:  # accounts made before the flag existed
+        user.is_test_account = True
+        user.save(update_fields=["is_test_account"])
     return user, False
 
 
@@ -207,18 +213,26 @@ class Command(BaseCommand):
         self.check_push(draft.pk)
 
     def cleanup(self):
-        actor = self.staff  # None if the account could not be set up: then the system cancels
-        leftover = Alert.objects.filter(pk__in=self.alert_ids, status__in=OPEN, source_type=Alert.SourceType.SIMULATED)
-        cancelled = [services.cancel_alert(alert, actor, CLEANUP_REASON).pk for alert in leftover]
-        self.record("PASS", "Clean-up: cancel test alerts", f"cancelled {cancelled}" if cancelled else "nothing left open")
-        for alert_id in cancelled:
-            self.check_listed(alert_id, False, raise_on_fail=False)
-
+        # The SIMULATED rain goes first. Otherwise the scheduled risk-engine run (every 15 min)
+        # can see the rain just after a draft was cancelled and make a new draft from it.
         if self.rain_added:
             out = StringIO()
             call_command("simulate_rain", clear=True, ward=self.ward.pk, stdout=out)
             levels = ", ".join(f"{a.hazard} {a.level}" for a in engine.run() if a.ward_id == self.ward.pk)
             self.record("PASS", "Clean-up: SIMULATED rain", f"{out.getvalue().strip()} Risk now: {levels}")
+
+        actor = self.staff  # None if the account could not be set up: then the system cancels
+        # This run's alerts, plus any automatic SIMULATED draft the engine made in this ward while
+        # the run's rain was in place (also one made by a scheduled engine run).
+        mine = Q(pk__in=self.alert_ids)
+        engine_drafts = Q(created_by=None, created_at__gte=self.started, wards=self.ward) if self.rain_added else Q(pk__in=[])
+        leftover = Alert.objects.filter(
+            mine | engine_drafts, status__in=OPEN, source_type=Alert.SourceType.SIMULATED
+        ).distinct()
+        cancelled = [services.cancel_alert(alert, actor, CLEANUP_REASON).pk for alert in leftover]
+        self.record("PASS", "Clean-up: cancel test alerts", f"cancelled {cancelled}" if cancelled else "nothing left open")
+        for alert_id in cancelled:
+            self.check_listed(alert_id, False, raise_on_fail=False)
 
     # --- Steps used by both chains ---
 

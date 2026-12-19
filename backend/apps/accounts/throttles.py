@@ -21,6 +21,12 @@ class LoginIPThrottle(IPThrottle):
     scope = "login_ip"
 
 
+class WebRefreshIPThrottle(IPThrottle):
+    """The web dashboard refreshes its access token every 15 minutes per open tab."""
+
+    scope = "web_refresh_ip"
+
+
 class LoginPhoneThrottle(SimpleRateThrottle):
     """Counts login attempts on one phone number, even if they come from many addresses."""
 

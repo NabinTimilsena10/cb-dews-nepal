@@ -1,7 +1,9 @@
 """API for alerts.
 
 Public (no login):          GET /api/alerts/active/   GET /api/alerts/<id>/ (published only)
-AUTHORITY or ADMIN only:    GET/POST /api/alerts/     PUT/PATCH /api/alerts/<id>/ (drafts only)
+Dashboard readers           GET /api/alerts/ (all statuses)   GET /api/alerts/<id>/review/
+(COORDINATOR, AUTHORITY, ADMIN; coordinators can only read)
+AUTHORITY or ADMIN only:    POST /api/alerts/     PUT/PATCH /api/alerts/<id>/ (drafts only)
                             POST /api/alerts/<id>/approve/ | publish/ | cancel/
 
 The views only check who is asking and translate errors; the rules are in services.py.
@@ -16,14 +18,16 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsAuthorityOrAdmin
+from apps.accounts.permissions import IsAuthorityOrAdmin, IsStaffReader
 from apps.geo.models import Ward
 
 from . import services
 from .models import Alert
+from .review import build_review
 from .serializers import ActiveQuerySerializer, CancelSerializer, PublicAlertSerializer, StaffAlertSerializer
 
 PUBLIC_ACTIONS = {"active", "retrieve"}
+READ_ACTIONS = {"list", "review"}  # dashboard pages that only read
 
 
 class AlertViewSet(
@@ -33,24 +37,44 @@ class AlertViewSet(
     mixins.UpdateModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Alerts. Staff list can be filtered, e.g. ?status=DRAFT&severity=HIGH."""
+    """Alerts. Staff list can be filtered, e.g. ?status=DRAFT&severity=HIGH&wards=1 (newest first).
+
+    ?view=open    drafts, approved and published alerts that have not expired (the dashboard default)
+    ?view=history cancelled or expired alerts
+    (no view: all alerts)
+    """
 
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["status", "severity", "hazard", "source_type"]
+    filterset_fields = ["status", "severity", "hazard", "source_type", "wards"]
 
     def is_staff_user(self):
-        return IsAuthorityOrAdmin().has_permission(self.request, self)
+        """Dashboard users see every alert (drafts too) with the full staff fields."""
+        return IsStaffReader().has_permission(self.request, self)
 
     def get_permissions(self):
         if self.action in PUBLIC_ACTIONS:
             return [AllowAny()]
+        if self.action in READ_ACTIONS:
+            return [IsStaffReader()]
         return [IsAuthorityOrAdmin()]
 
     def get_queryset(self):
-        alerts = Alert.objects.prefetch_related("wards")
+        alerts = Alert.objects.prefetch_related("wards").select_related("created_by", "approved_by")
         if self.is_staff_user():
+            if self.action == "list":
+                return self.list_view(alerts)
             return alerts
         return alerts.filter(status=Alert.Status.PUBLISHED)  # the public never sees drafts
+
+    def list_view(self, alerts):
+        view = self.request.query_params.get("view", "")
+        if view == "open":
+            return alerts.open()
+        if view == "history":
+            return alerts.history()
+        if view:
+            raise ValidationError({"view": 'Use "open" or "history".'})
+        return alerts
 
     def get_serializer_class(self):
         if self.action in PUBLIC_ACTIONS and not self.is_staff_user():
@@ -78,6 +102,14 @@ class AlertViewSet(
             # A point outside every pilot ward has no alerts from this system.
             alerts = alerts.filter(wards=ward) if ward else alerts.none()
         return Response(PublicAlertSerializer(alerts, many=True).data)
+
+    # --- Staff: review page ---
+
+    @extend_schema(responses={200: OpenApiResponse(description="Alert, why, deliveries and allowed actions")})
+    @action(detail=True, methods=["get"])
+    def review(self, request, pk=None):
+        """Everything the dashboard's review page shows (see review.py)."""
+        return Response(build_review(self.get_object(), request.user, self.get_serializer_context()))
 
     # --- Staff: drafts ---
 

@@ -10,6 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.audit.models import log_action
 from apps.notifications.tasks import send_alert_push
 
@@ -24,6 +25,10 @@ ALLOWED = {
     Status.PUBLISHED: {Status.CANCELLED},
     Status.CANCELLED: set(),
 }
+
+
+# Who may create and change alerts.
+STAFF_ROLES = [User.Role.AUTHORITY, User.Role.ADMIN]
 
 
 class AlertError(Exception):
@@ -112,6 +117,25 @@ def cancel_alert(alert, user, reason):
     alert.save()
     log_action(user, "alert.cancel", alert, {"from": previous, "to": Status.CANCELLED, "reason": reason})
     return alert
+
+
+def allowed_actions(alert, user):
+    """What this user may do with the alert right now: a list from "edit", "approve",
+    "publish" and "cancel". The dashboard shows only these buttons. The functions above
+    still check every rule again when the action is actually done."""
+    if user is None or not user.is_authenticated or user.role not in STAFF_ROLES:
+        return []  # citizens and ward coordinators (read-only)
+    actions = []
+    if alert.status == Status.DRAFT:
+        actions.append("edit")
+        own = alert.created_by_id is not None and alert.created_by_id == user.pk
+        if not (settings.ALERT_REQUIRE_SECOND_APPROVER and own):
+            actions.append("approve")
+    if Status.PUBLISHED in ALLOWED[alert.status] and alert.expires_at > timezone.now():
+        actions.append("publish")
+    if Status.CANCELLED in ALLOWED[alert.status]:
+        actions.append("cancel")
+    return actions
 
 
 def _lock(alert):

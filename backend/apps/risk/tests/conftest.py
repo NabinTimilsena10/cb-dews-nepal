@@ -12,9 +12,11 @@ from apps.monitoring.models import MonitoringPoint, Reading
 from apps.risk import engine
 
 NEPAL = timezone(timedelta(hours=5, minutes=45))
-# A fixed "now" for the tests: 19 Dec 2026, 10:30 Nepal time. The latest full hour ends at 10:00.
-NOW = datetime(2026, 12, 19, 10, 30, tzinfo=NEPAL)
-LAST_HOUR = datetime(2026, 12, 19, 10, 0, tzinfo=NEPAL)
+# "Now" for the tests: half past the current hour, Nepal time; the latest full hour ends on the hour.
+# It follows the real clock (fixed once per test run) because the alert services compare expiry
+# times with the real time: a fixed date in the past made automatic drafts "already expired".
+LAST_HOUR = datetime.now(NEPAL).replace(minute=0, second=0, microsecond=0)
+NOW = LAST_HOUR + timedelta(minutes=30)
 
 
 def rain(point, mm, hours=1, source="MODELLED", last_hour=LAST_HOUR, forecast=False):

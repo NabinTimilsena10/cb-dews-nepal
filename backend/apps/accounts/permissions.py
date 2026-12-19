@@ -34,3 +34,10 @@ class IsAdminRole(HasRole):
 
 class IsAuthorityOrAdmin(HasRole):
     allowed_roles = [User.Role.AUTHORITY, User.Role.ADMIN]
+
+
+class IsStaffReader(HasRole):
+    """May READ the authority dashboard. Ward coordinators read only; changing alerts
+    still needs IsAuthorityOrAdmin."""
+
+    allowed_roles = [User.Role.COORDINATOR, User.Role.AUTHORITY, User.Role.ADMIN]

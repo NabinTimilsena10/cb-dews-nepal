@@ -1,5 +1,5 @@
 import { Languages } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
@@ -9,8 +9,8 @@ import { Button } from '@/components/ui/button'
 import { useLanguage } from '@/i18n'
 import { cn } from '@/lib/utils'
 
-/** Header + page + footer, shared by every public page. */
-export function Layout() {
+/** Header + page + footer, shared by every public page. page replaces the routed page (Outlet). */
+export function Layout({ page }: { page?: ReactNode } = {}) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
 
@@ -30,7 +30,7 @@ export function Layout() {
       <Header />
       <main id="main" tabIndex={-1} className="container-page flex-1 py-6 outline-none sm:py-8">
         <ErrorBoundary resetKey={pathname}>
-          <Outlet />
+          {page ?? <Outlet />}
         </ErrorBoundary>
       </main>
       <Footer />
@@ -94,6 +94,11 @@ function Footer() {
       <div className="container-page flex flex-col gap-2 py-6 text-sm">
         <p className="text-base font-semibold">{t('footer.complement')}</p>
         <p>{t('footer.prototype')}</p>
+        <p>
+          <Link to="/login" className="text-sky-300">
+            {t('auth.staffLogin')}
+          </Link>
+        </p>
         <p className="text-slate-300">
           {t('footer.weather')}{' '}
           <a href="https://open-meteo.com/" className="text-sky-300" target="_blank" rel="noreferrer">

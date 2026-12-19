@@ -1,0 +1,75 @@
+/**
+ * What each confirmation dialog says before Approve, Publish or Cancel: the consequence in
+ * plain words, e.g. "This will send a push notification to 3 devices in Demo Ward A."
+ * Pure functions (t is passed in), so the wording rules are unit tested.
+ */
+import type { TFunction } from 'i18next'
+
+import { localized, type Language } from '@/i18n'
+import { formatDateTime, formatNumber } from '@/lib/format'
+
+import type { AlertReview, StatusAction } from './types'
+
+export interface Confirmation {
+  title: string
+  /** One sentence per consequence, most important first. */
+  consequences: string[]
+  confirmLabel: string
+  /** Cancel needs a written reason (kept in the audit log). */
+  needsReason: boolean
+  /** Red confirm button for actions that cannot be undone and reach people. */
+  danger: boolean
+}
+
+export function wardNames(review: AlertReview, language: Language): string {
+  return review.wards.map((ward) => localized(ward, 'name', language)).join(', ')
+}
+
+export function confirmationFor(action: StatusAction, review: AlertReview, language: Language, t: TFunction): Confirmation {
+  const { alert } = review
+  const wards = wardNames(review, language)
+  const simulated = alert.source_type === 'SIMULATED'
+
+  if (action === 'approve') {
+    return {
+      title: t('dashboard.confirm.approveTitle'),
+      consequences: [t('dashboard.confirm.approveNotSent'), t('dashboard.confirm.approveLocked')],
+      confirmLabel: t('dashboard.actions.approve'),
+      needsReason: false,
+      danger: false,
+    }
+  }
+
+  if (action === 'publish') {
+    const devices = review.target_devices.total
+    return {
+      title: t('dashboard.confirm.publishTitle'),
+      consequences: [
+        devices > 0
+          ? t('dashboard.confirm.publishPush', { count: devices, n: formatNumber(devices, language), wards })
+          : t('dashboard.confirm.publishNoDevices', { wards }),
+        t('dashboard.confirm.publishPublic', { time: formatDateTime(alert.expires_at, language) }),
+        simulated ? t('dashboard.confirm.publishSimulated') : t('dashboard.confirm.publishReal'),
+      ],
+      confirmLabel: t('dashboard.actions.publish'),
+      needsReason: false,
+      danger: !simulated,
+    }
+  }
+
+  return {
+    title: t('dashboard.confirm.cancelTitle'),
+    consequences: [
+      alert.status === 'PUBLISHED' ? t('dashboard.confirm.cancelPublished', { wards }) : t('dashboard.confirm.cancelUnpublished'),
+      t('dashboard.confirm.cancelFinal'),
+    ],
+    confirmLabel: t('dashboard.actions.cancel'),
+    needsReason: true,
+    danger: true,
+  }
+}
+
+/** The cancel reason: required, not just spaces. Returns an error code or null. */
+export function reasonError(reason: string): 'required' | null {
+  return reason.trim() ? null : 'required'
+}

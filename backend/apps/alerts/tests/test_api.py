@@ -137,7 +137,8 @@ def test_other_roles_cannot_create_approve_publish_or_cancel(api, login_as, make
     login_as(role)
     draft, approved = make_alert(), make_alert("APPROVED")
     assert api.post("/api/alerts/", new_alert_json(ward_a), format="json").status_code == 403
-    assert api.get("/api/alerts/").status_code == 403
+    # Ward coordinators may READ the dashboard list (drafts included); citizens may not.
+    assert api.get("/api/alerts/").status_code == (200 if role == "COORDINATOR" else 403)
     assert api.post(f"/api/alerts/{draft.id}/approve/").status_code == 403
     assert api.post(f"/api/alerts/{approved.id}/publish/").status_code == 403
     assert api.post(f"/api/alerts/{draft.id}/cancel/", {"reason": "x"}, format="json").status_code == 403

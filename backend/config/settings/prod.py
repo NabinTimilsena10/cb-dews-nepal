@@ -9,3 +9,4 @@ ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
 SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+WEB_REFRESH_COOKIE_SECURE = True  # the dashboard login cookie is only sent over HTTPS

@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.monitoring",
     "apps.risk",
+    "apps.dashboard",
 ]
 
 MIDDLEWARE = [
@@ -59,10 +60,26 @@ SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 # CORS: the React web app runs on another origin (e.g. http://localhost:5173 in development),
 # so the browser asks Django whether it may read the API's answers. Only the origins listed
 # in the CORS_ALLOWED_ORIGINS variable are allowed (comma-separated, exact, no trailing /).
-# Empty (the default) = no other website is allowed. No cookies are involved: the web app
-# sends a JWT in the Authorization header, so CORS_ALLOW_CREDENTIALS stays False.
+# Empty (the default) = no other website is allowed.
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_URLS_REGEX = r"^/api/.*$"  # only the API, never the Django admin
+# The dashboard login keeps its refresh token in a cookie (apps/accounts/web_auth.py), so
+# those allowed origins may send cookies. All other endpoints ignore cookies (they use the
+# Authorization header). Retry-After is exposed so the app can say "try again in 40 s".
+CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ["Retry-After"]
+
+# CSRF: requests that carry the login cookie must come from one of these origins and include
+# the CSRF token. Default: the same list as CORS_ALLOWED_ORIGINS.
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=CORS_ALLOWED_ORIGINS)
+
+# The web dashboard's refresh-token cookie (see apps/accounts/web_auth.py). httpOnly and
+# SameSite=Lax are fixed in the code. Secure (HTTPS only) is switched on in prod.py.
+# SameSite=Lax means the web app and the API must be on the same site in production
+# (e.g. app.example.np and api.example.np, or one domain), as they are on localhost.
+WEB_REFRESH_COOKIE_NAME = "cbdews_refresh"
+WEB_REFRESH_COOKIE_PATH = "/api/auth/web/"  # the browser sends it nowhere else
+WEB_REFRESH_COOKIE_SECURE = False
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -121,6 +138,7 @@ REST_FRAMEWORK = {
         "register_ip": "20/hour",
         "login_ip": "30/min",
         "login_phone": "5/min",
+        "web_refresh_ip": "60/min",
         # The app re-registers its push token on start-up, and many phones share an IP.
         "device_ip": "120/hour",
     },

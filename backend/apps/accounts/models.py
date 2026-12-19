@@ -33,6 +33,12 @@ class User(AbstractUser):
         error_messages={"unique": _("A user with this phone number already exists.")},
     )
     full_name = models.CharField(_("full name"), max_length=150)
+    # True only for the automated end-to-end test accounts (e2e_check, Playwright). Alerts they
+    # create are shown as "Test run" in the dashboard, and purge_e2e_data can remove them.
+    is_test_account = models.BooleanField(
+        _("automated test account"), default=False,
+        help_text=_("Set by the e2e test commands. Never set this on a real person's account."),
+    )
     role = models.CharField(_("role"), max_length=20, choices=Role, default=Role.CITIZEN)
     preferred_language = models.CharField(
         _("preferred language"), max_length=2, choices=Language, default=Language.NEPALI
