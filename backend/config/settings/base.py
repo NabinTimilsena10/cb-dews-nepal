@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "drf_spectacular",  # API documentation
     "rest_framework_gis",  # GeoJSON serializers
     "django_filters",  # ?field=value filtering in the API
+    "corsheaders",  # CORS: which other websites may call the API from a browser
     # Our apps
     "apps.accounts",
     "apps.geo",
@@ -39,6 +40,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Must come before CommonMiddleware so it can answer CORS checks (OPTIONS) first.
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",  # picks Nepali or English per request
     "django.middleware.common.CommonMiddleware",
@@ -52,6 +55,14 @@ MIDDLEWARE = [
 # OpenStreetMap's tile servers require this Referer, otherwise the admin map shows
 # "403 Access blocked". Django's default, "same-origin", sends no Referer to other sites.
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
+# CORS: the React web app runs on another origin (e.g. http://localhost:5173 in development),
+# so the browser asks Django whether it may read the API's answers. Only the origins listed
+# in the CORS_ALLOWED_ORIGINS variable are allowed (comma-separated, exact, no trailing /).
+# Empty (the default) = no other website is allowed. No cookies are involved: the web app
+# sends a JWT in the Authorization header, so CORS_ALLOW_CREDENTIALS stays False.
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_URLS_REGEX = r"^/api/.*$"  # only the API, never the Django admin
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"

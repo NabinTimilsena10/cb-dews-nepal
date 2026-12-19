@@ -1,0 +1,151 @@
+/*
+ * CB-DEWS design system. Everything visual is defined here once, as Tailwind theme
+ * variables, so the classes in components (bg-brand, text-sev-high-fg, ...) stay consistent.
+ */
+@import 'tailwindcss';
+
+/* ---------- Design tokens ---------- */
+@theme {
+  /* Font: Noto Sans Devanagari, bundled with the app (no font CDN). It has both
+     Devanagari and Latin letters, so Nepali and English look the same weight and size. */
+  --font-sans: 'Noto Sans Devanagari Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  /* Brand: the same calm blue as the mobile app. Severity colours are kept for risk only. */
+  --color-brand: #0d47a1;
+  --color-brand-dark: #0a3578;
+  --color-brand-light: #e8eef8;
+
+  /* Severity: background (bg) and text (fg) pairs. Each pair has at least 4.5:1 contrast.
+     Same colours as mobile/lib/theme/severity_style.dart. Colour is never used alone:
+     SeverityBadge always adds an icon and a text label. */
+  --color-sev-low: #2e7d32;
+  --color-sev-low-fg: #ffffff;
+  --color-sev-moderate: #ffd600;
+  --color-sev-moderate-fg: #000000;
+  --color-sev-high: #ef6c00;
+  --color-sev-high-fg: #000000;
+  --color-sev-critical: #c62828;
+  --color-sev-critical-fg: #ffffff;
+  --color-sev-unknown: #616161;
+  --color-sev-unknown-fg: #ffffff;
+
+  /* SIMULATED / demo data: deep purple, unlike any severity colour. */
+  --color-demo: #4a148c;
+  --color-demo-fg: #ffffff;
+
+  /* Typography scale (rem). Devanagari has tall letters, so line heights are generous. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1rem;
+  --text-base--line-height: 1.65;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.6;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.5;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.4;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 1.3;
+
+  /* Spacing: Tailwind's 4 px step (p-1 = 4 px, p-4 = 16 px). Written out so it is visible. */
+  --spacing: 0.25rem;
+}
+
+/* shadcn/ui components use these semantic names. Light theme only for now. */
+@theme inline {
+  --color-background: #f6f8fb;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+  --color-primary: var(--color-brand);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--color-brand-light);
+  --color-secondary-foreground: var(--color-brand-dark);
+  --color-muted: #eef2f7;
+  --color-muted-foreground: #475569; /* 7:1 on white */
+  --color-border: #d6dde8;
+  --color-ring: var(--color-brand);
+  --color-destructive: #b91c1c;
+  --radius-lg: 0.75rem;
+  --radius-md: 0.5rem;
+  --radius-sm: 0.375rem;
+}
+
+/* ---------- Base styles ---------- */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-base antialiased;
+  }
+  h1 {
+    @apply text-2xl font-bold tracking-tight sm:text-3xl;
+  }
+  h2 {
+    @apply text-xl font-semibold sm:text-2xl;
+  }
+  h3 {
+    @apply text-lg font-semibold;
+  }
+  a {
+    @apply text-brand underline-offset-2 hover:underline;
+  }
+  /* A clear focus ring for keyboard users on everything that can be focused. */
+  :focus-visible {
+    @apply outline-3 outline-offset-2 outline-brand;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* The page width used by header, main and footer. */
+@utility container-page {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+}
+
+/* Leaflet: use our font in labels and popups. leaflet.css is loaded later (with the map
+   page), so the class is written twice to make these rules win over Leaflet's own. */
+.leaflet-container.leaflet-container {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+.leaflet-popup-content.leaflet-popup-content {
+  margin: 14px 16px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.ward-label {
+  background: rgb(255 255 255 / 0.95);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+  padding: 4px 8px;
+  color: var(--color-foreground);
+}
+.ward-label::before {
+  display: none;
+}
+.evac-marker {
+  display: grid;
+  place-items: center;
+  background: var(--color-brand);
+  border: 3px solid #fff; /* white outline: visible on the grey map and on any ward colour */
+  border-radius: 9999px;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.45);
+}
+
+/* Base map only: grey and slightly faded, so OpenStreetMap's own red icons (hospitals,
+   pharmacies) cannot be confused with our CRITICAL red. Wards and markers are in other
+   panes, so they keep their colours. */
+.map-tiles-muted {
+  filter: grayscale(1) contrast(0.9) brightness(1.05);
+}

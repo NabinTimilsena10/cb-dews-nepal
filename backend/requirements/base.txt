@@ -9,3 +9,4 @@ djangorestframework-gis==1.3.0  # GeoJSON output for the API
 django-filter==26.2  # needed by djangorestframework-gis; also used for ?ward= filtering
 celery[redis]==5.7.0  # background tasks; [redis] adds the Redis client for the broker
 firebase-admin==7.8.0  # sends push notifications through Firebase Cloud Messaging (FCM)
+django-cors-headers==4.9.0  # lets the React dev server (another origin) call the API

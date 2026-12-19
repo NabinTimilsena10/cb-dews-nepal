@@ -1,0 +1,92 @@
+/**
+ * The shapes of the public API's JSON answers (see the backend serializers).
+ * Only what the public pages use is listed.
+ */
+import type { Feature, FeatureCollection, MultiPolygon, Point } from 'geojson'
+
+/** Risk levels from the risk engine. UNKNOWN = no recent data: never treat it as safe. */
+export type Level = 'UNKNOWN' | 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL'
+/** Alert severities (an alert is never UNKNOWN). */
+export type Severity = Exclude<Level, 'UNKNOWN'>
+export type RiskHazard = 'FLOOD' | 'LANDSLIDE'
+export type AlertHazard = RiskHazard | 'HEAVY_RAIN' | 'OTHER'
+/** Where an alert came from (decision D4). Always shown. */
+export type SourceType = 'OFFICIAL' | 'ADMIN' | 'AUTO_THRESHOLD' | 'COMMUNITY' | 'SIMULATED'
+/** Where data came from. SIMULATED = demo data, never real. */
+export type DataSource = 'OFFICIAL' | 'MODELLED' | 'COMMUNITY' | 'SIMULATED'
+
+export interface Trigger {
+  rule: string
+  metric: string
+  value: number
+  threshold: number
+  level: Level
+  data_source: DataSource
+}
+
+/** GET /api/risk/current/ -> results[] */
+export interface RiskAssessment {
+  ward: number
+  ward_name_en: string
+  ward_name_ne: string
+  hazard: RiskHazard
+  level: Level
+  assessed_at: string | null
+  data_source: DataSource | null
+  data_until: string | null
+  /** e.g. { MODELLED: { RAIN_1H: 0, RAIN_24H: 3.2 } } */
+  metrics: Record<string, Record<string, number | null>>
+  triggered_by: Trigger[]
+}
+
+export interface CurrentRisk {
+  /** The last successful weather download, or null if there has never been one. */
+  last_updated: string | null
+  note: string
+  results: RiskAssessment[]
+}
+
+/** GET /api/alerts/active/ and /api/alerts/<id>/ */
+export interface Alert {
+  id: number
+  title_en: string
+  title_ne: string
+  message_en: string
+  message_ne: string
+  instructions_en: string
+  instructions_ne: string
+  hazard: AlertHazard
+  severity: Severity
+  source_type: SourceType
+  source_name: string
+  source_url: string
+  wards: number[]
+  published_at: string | null
+  expires_at: string
+  supersedes: number | null
+  is_active: boolean
+}
+
+export interface WardProperties {
+  name_en: string
+  name_ne: string
+  ward_number: number
+  municipality: string
+  is_pilot: boolean
+  data_source: DataSource
+}
+export type WardFeature = Feature<MultiPolygon, WardProperties> & { id: number }
+export type WardCollection = FeatureCollection<MultiPolygon, WardProperties> & { features: WardFeature[] }
+
+export interface CentreProperties {
+  name_en: string
+  name_ne: string
+  ward: number | null
+  capacity: number
+  facilities: string
+  contact_phone: string
+  is_active: boolean
+  data_source: DataSource
+}
+export type CentreFeature = Feature<Point, CentreProperties> & { id: number }
+export type CentreCollection = FeatureCollection<Point, CentreProperties> & { features: CentreFeature[] }
