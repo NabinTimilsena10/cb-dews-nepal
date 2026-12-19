@@ -1,7 +1,8 @@
 """Public API for the mobile app (no account needed):
 
-    POST /api/devices/register/    {token, platform, language, ward_ids}  -> 201 new, 200 updated
-    POST /api/devices/unregister/  {token}                                -> 204
+    POST /api/devices/register/    {push_id, push_id_type, platform, language, ward_ids}
+                                   -> 201 new, 200 updated
+    POST /api/devices/unregister/  {push_id}  -> 204
 """
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -43,12 +44,12 @@ class DevicePublicView(APIView):
 class RegisterDeviceView(DevicePublicView):
     @extend_schema(request=DeviceRegisterSerializer, responses={200: DeviceSerializer, 201: DeviceSerializer})
     def post(self, request):
-        """Subscribe this phone to push alerts for the chosen wards (create or update by token)."""
+        """Subscribe this phone to push alerts for the chosen wards (create or update by push ID)."""
         body = DeviceRegisterSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         data = body.validated_data
         device, created = services.register_device(
-            token=data["token"], platform=data["platform"], language=data["language"], wards=data["ward_ids"],
+            push_id=data["push_id"], push_id_type=data["push_id_type"], platform=data["platform"], language=data["language"], wards=data["ward_ids"],
             user=request.user if request.user.is_authenticated else None,
         )
         return Response(DeviceSerializer(device).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
@@ -57,8 +58,8 @@ class RegisterDeviceView(DevicePublicView):
 class UnregisterDeviceView(DevicePublicView):
     @extend_schema(request=DeviceUnregisterSerializer, responses={204: None})
     def post(self, request):
-        """Stop push alerts to this phone. Always 204, so nobody can test which tokens exist."""
+        """Stop push alerts to this phone. Always 204, so nobody can test which IDs exist."""
         body = DeviceUnregisterSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        services.unregister_device(body.validated_data["token"])
+        services.unregister_device(body.validated_data["push_id"])
         return Response(status=status.HTTP_204_NO_CONTENT)

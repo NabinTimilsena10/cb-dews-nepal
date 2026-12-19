@@ -19,8 +19,16 @@ class Device(models.Model):
         IOS = "IOS", _("iOS")
         WEB = "WEB", _("Web")
 
+    class PushIdType(models.TextChoices):
+        """How Firebase addresses this installation. FID is current; TOKEN (the older
+        registration token) is deprecated by Firebase and kept only as a fallback."""
+
+        FID = "FID", _("Firebase Installation ID")
+        TOKEN = "TOKEN", _("Registration token (deprecated)")
+
     # The address Firebase gives each app installation. Unique: one row per installation.
-    fcm_token = models.CharField(_("FCM token"), max_length=512, unique=True)
+    push_id = models.CharField(_("push ID"), max_length=512, unique=True)
+    push_id_type = models.CharField(_("push ID type"), max_length=5, choices=PushIdType, default=PushIdType.FID)
     platform = models.CharField(_("platform"), max_length=10, choices=Platform)
     # Empty when the person has no account or is not logged in.
     user = models.ForeignKey(
@@ -31,7 +39,7 @@ class Device(models.Model):
         _("language"), max_length=2, choices=User.Language, default=User.Language.NEPALI
     )
     wards = models.ManyToManyField(Ward, verbose_name=_("subscribed wards"), related_name="devices")
-    # False after the app unregisters or Firebase says the token is no longer valid.
+    # False after the app unregisters or Firebase says the push ID is no longer valid.
     is_active = models.BooleanField(_("active"), default=True)
     last_seen = models.DateTimeField(_("last seen"), null=True, blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
@@ -40,8 +48,8 @@ class Device(models.Model):
         ordering = ["-last_seen", "-id"]
 
     def __str__(self):
-        # Only the end of the token: enough to tell devices apart in the admin.
-        return f"{self.get_platform_display()} …{self.fcm_token[-8:]}"
+        # Only the end of the push ID: enough to tell devices apart in the admin.
+        return f"{self.get_platform_display()} …{self.push_id[-8:]}"
 
 
 class AlertDelivery(models.Model):

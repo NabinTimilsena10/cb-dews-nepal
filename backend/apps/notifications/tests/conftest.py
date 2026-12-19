@@ -1,5 +1,5 @@
 """Helpers for push tests. Firebase is never contacted: FakeFCM stands in for it.
-All tokens, devices and alerts here are SIMULATED test data."""
+All push IDs, devices and alerts here are SIMULATED test data."""
 from types import SimpleNamespace
 
 import pytest
@@ -12,8 +12,8 @@ from apps.notifications.models import Device
 class FakeFCM:
     """Records every message "sent" and answers like FCM would.
 
-    errors maps a token to the exception FCM should report for it, e.g.
-    fake.errors["tok-bad"] = messaging.UnregisteredError("gone"). A list of exceptions is
+    errors maps a push ID to the exception FCM should report for it, e.g.
+    fake.errors["id-bad"] = messaging.UnregisteredError("gone"). A list of exceptions is
     used one per call (None = success), to imitate an error that goes away.
     """
 
@@ -27,7 +27,7 @@ class FakeFCM:
         responses = []
         for message in messages:
             self.sent.append(message)
-            error = self.errors.get(message.token)
+            error = self.errors.get(target(message))
             if isinstance(error, list):
                 error = error.pop(0) if error else None
             if error is None:
@@ -36,8 +36,13 @@ class FakeFCM:
                 responses.append(SimpleNamespace(success=False, message_id=None, exception=error))
         return responses
 
-    def tokens(self):
-        return [message.token for message in self.sent]
+    def targets(self):
+        return [target(message) for message in self.sent]
+
+
+def target(message):
+    """The push ID a message is addressed to, whether by fid or by (old) token."""
+    return message.fid or message.token
 
 
 @pytest.fixture
@@ -48,8 +53,10 @@ def fake_fcm(monkeypatch):
     return fake
 
 
-def make_device(token, wards, language="en", is_active=True):
-    device = Device.objects.create(fcm_token=token, platform="ANDROID", language=language, is_active=is_active)
+def make_device(push_id, wards, language="en", is_active=True, push_id_type="FID"):
+    device = Device.objects.create(
+        push_id=push_id, push_id_type=push_id_type, platform="ANDROID", language=language, is_active=is_active
+    )
     device.wards.set(wards)
     return device
 

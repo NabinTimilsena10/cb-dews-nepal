@@ -24,7 +24,7 @@ def test_only_active_devices_in_the_alerts_wards_get_it(fake_fcm, publish, ward_
     alert = publish()
 
     assert services.deliver_push(alert.pk) == 0
-    assert sorted(fake_fcm.tokens()) == ["tok-a-and-b-0000000002", "tok-a-english-000000001"]
+    assert sorted(fake_fcm.targets()) == ["tok-a-and-b-0000000002", "tok-a-english-000000001"]
 
 
 def test_a_delivery_record_is_written_for_each_device(fake_fcm, publish, ward_a):
@@ -59,6 +59,18 @@ def test_message_is_in_the_device_language_and_demo_is_labelled(
         "alert_id": str(alert.pk), "severity": "HIGH", "hazard": "FLOOD", "source_type": source_type,
     }
     assert message.android.priority == "high"
+    assert message.android.notification.channel_id == "disaster_alerts"
+
+
+@pytest.mark.parametrize("push_id_type, field", [("FID", "fid"), ("TOKEN", "token")])
+def test_message_is_addressed_by_the_devices_id_type(fake_fcm, publish, ward_a, push_id_type, field):
+    make_device("id-a-000000000000000001", [ward_a], push_id_type=push_id_type)
+    services.deliver_push(publish().pk)
+
+    [message] = fake_fcm.sent
+    assert getattr(message, field) == "id-a-000000000000000001"
+    other = "token" if field == "fid" else "fid"
+    assert getattr(message, other) is None
 
 
 def test_long_messages_are_shortened(fake_fcm, publish, ward_a):
@@ -75,10 +87,10 @@ def test_long_messages_are_shortened(fake_fcm, publish, ward_a):
         exceptions.InvalidArgumentError("The registration token is not a valid FCM registration token"),
     ],
 )
-def test_invalid_tokens_are_switched_off(fake_fcm, publish, ward_a, error):
+def test_invalid_push_ids_are_switched_off(fake_fcm, publish, ward_a, error):
     good = make_device("tok-good-0000000000001", [ward_a])
     bad = make_device("tok-bad-00000000000002", [ward_a])
-    fake_fcm.errors[bad.fcm_token] = error
+    fake_fcm.errors[bad.push_id] = error
     alert = publish()
     services.deliver_push(alert.pk)
 
@@ -86,7 +98,7 @@ def test_invalid_tokens_are_switched_off(fake_fcm, publish, ward_a, error):
     bad.refresh_from_db()
     assert good.is_active and not bad.is_active
     failed = AlertDelivery.objects.get(device=bad)
-    assert failed.status == "FAILED" and "Invalid or unregistered token" in failed.error
+    assert failed.status == "FAILED" and "Invalid or unregistered push ID" in failed.error
 
 
 def test_running_twice_sends_only_once(fake_fcm, publish, ward_a):
@@ -120,7 +132,7 @@ def test_missing_credentials_marks_deliveries_failed(publish, ward_a, settings, 
 
 def test_temporary_error_is_retried_until_it_works(fake_fcm, publish, ward_a):
     device = make_device("tok-a-000000000000001", [ward_a])
-    fake_fcm.errors[device.fcm_token] = [exceptions.UnavailableError("FCM busy"), None]
+    fake_fcm.errors[device.push_id] = [exceptions.UnavailableError("FCM busy"), None]
     alert = publish()
 
     send_alert_push.apply(args=[alert.pk])  # eager: retries run at once, without waiting
@@ -131,7 +143,7 @@ def test_temporary_error_is_retried_until_it_works(fake_fcm, publish, ward_a):
 
 def test_temporary_error_that_never_clears_ends_as_failed(fake_fcm, publish, ward_a):
     device = make_device("tok-a-000000000000001", [ward_a])
-    fake_fcm.errors[device.fcm_token] = [exceptions.UnavailableError("FCM busy")] * 10
+    fake_fcm.errors[device.push_id] = [exceptions.UnavailableError("FCM busy")] * 10
     alert = publish()
 
     send_alert_push.apply(args=[alert.pk])

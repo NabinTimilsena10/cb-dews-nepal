@@ -19,25 +19,28 @@ PUSH = AlertDelivery.Channel.PUSH
 
 
 @transaction.atomic
-def register_device(token, platform, language, wards, user=None):
-    """Create or update the device with this token. Returns (device, created).
+def register_device(push_id, push_id_type, platform, language, wards, user=None):
+    """Create or update the device with this push ID. Returns (device, created).
 
     Registering again (e.g. every time the app starts) updates the language and wards
     and switches the device back on. user is None for people without an account; an
     anonymous re-register keeps any earlier link to an account.
     """
-    values = {"platform": platform, "language": language, "is_active": True, "last_seen": timezone.now()}
+    values = {
+        "push_id_type": push_id_type, "platform": platform, "language": language,
+        "is_active": True, "last_seen": timezone.now(),
+    }
     if user is not None:
         values["user"] = user
-    device, created = Device.objects.update_or_create(fcm_token=token, defaults=values)
+    device, created = Device.objects.update_or_create(push_id=push_id, defaults=values)
     device.wards.set(wards)
     return device, created
 
 
-def unregister_device(token):
+def unregister_device(push_id):
     """Stop sending to this device and unlink it from any account. The row is kept so the
-    delivery history stays complete. Unknown tokens are ignored."""
-    Device.objects.filter(fcm_token=token).update(is_active=False, user=None)
+    delivery history stays complete. Unknown IDs are ignored."""
+    Device.objects.filter(push_id=push_id).update(is_active=False, user=None)
 
 
 # --- Sending an alert ---
@@ -106,8 +109,8 @@ def _send_batch(alert, batch, app, last_try):
         error = batch_error if response is None else response.exception
         if response is not None and response.success:
             delivery.status, delivery.provider_ref, delivery.sent_at, delivery.error = Status.SENT, response.message_id, now, ""
-        elif isinstance(error, fcm.DEAD_TOKEN_ERRORS):
-            delivery.status, delivery.error = Status.FAILED, f"Invalid or unregistered token: {error}"
+        elif isinstance(error, fcm.DEAD_ID_ERRORS):
+            delivery.status, delivery.error = Status.FAILED, f"Invalid or unregistered push ID: {error}"
             dead_devices.append(delivery.device_id)
         elif isinstance(error, fcm.TEMPORARY_ERRORS) or response is None:
             if last_try:

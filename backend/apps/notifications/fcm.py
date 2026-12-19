@@ -13,17 +13,21 @@ from firebase_admin import credentials, exceptions, messaging
 
 from apps.alerts.models import Alert
 
+from .models import Device
+
 # FCM accepts at most 500 messages in one send_each() call.
 MAX_BATCH = 500
 # Push bodies are kept short (FCM payloads are limited to 4 KB, and Nepali letters take
 # 3 bytes each). The app opens the full alert, with instructions, using alert_id.
 MAX_BODY_CHARS = 300
 APP_NAME = "cbdews"
+# Must match the channel id created in the mobile app (push_service.dart).
+ANDROID_CHANNEL_ID = "disaster_alerts"
 
-# Firebase says this token will never work again: stop sending to the device.
+# Firebase says this push ID will never work again: stop sending to the device.
 # (INVALID_ARGUMENT can also mean a broken message, but our message format is fixed
-# and covered by tests, so here it means a malformed token.)
-DEAD_TOKEN_ERRORS = (messaging.UnregisteredError, messaging.SenderIdMismatchError, exceptions.InvalidArgumentError)
+# and covered by tests, so here it means a malformed push ID.)
+DEAD_ID_ERRORS = (messaging.UnregisteredError, messaging.SenderIdMismatchError, exceptions.InvalidArgumentError)
 # A short-term problem at Firebase or on the network: worth trying again later.
 TEMPORARY_ERRORS = (
     exceptions.UnavailableError,
@@ -66,11 +70,11 @@ def build_message(alert, device):
         title = f"[DEMO] {title}"  # nobody should mistake a demo for a real warning
     if len(body) > MAX_BODY_CHARS:
         body = body[: MAX_BODY_CHARS - 1] + "…"
+    # Address the phone by its Firebase Installation ID (fid=...), or by the older
+    # registration token (token=...) for devices that registered with one.
+    target = "token" if device.push_id_type == Device.PushIdType.TOKEN else "fid"
     return messaging.Message(
-        # firebase-admin 7.8 marks "token" as deprecated in favour of "fid" (Firebase
-        # Installation ID). FCM still accepts tokens during the migration, and the Flutter
-        # app sends a registration token, so we use token for now. Revisit in the mobile step.
-        token=device.fcm_token,
+        **{target: device.push_id},
         notification=messaging.Notification(title=title, body=body),
         # FCM data values must be strings.
         data={
@@ -83,6 +87,8 @@ def build_message(alert, device):
             priority="high",  # deliver now, even if the phone is in battery-saving mode
             # A phone that is offline until after the alert expires should not get it late.
             ttl=max(alert.expires_at - timezone.now(), timedelta(0)),
+            # The high-importance channel the app creates (see the mobile app).
+            notification=messaging.AndroidNotification(channel_id=ANDROID_CHANNEL_ID),
         ),
     )
 

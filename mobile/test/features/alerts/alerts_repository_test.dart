@@ -84,4 +84,29 @@ void main() {
 
     expect(repo.fetchActiveAlerts(), throwsA(isA<DataFormatException>()));
   });
+
+  test('fetchWards marks SIMULATED wards as demo', () async {
+    final repo = repoWith((req) async => jsonResponse({
+          'type': 'FeatureCollection',
+          'features': [
+            {'id': 1, 'type': 'Feature', 'geometry': null, 'properties': {'name_en': 'Demo Ward A', 'name_ne': 'डेमो वडा A', 'data_source': 'SIMULATED'}},
+            {'id': 2, 'type': 'Feature', 'geometry': null, 'properties': {'name_en': 'Ward 2', 'name_ne': 'वडा २', 'data_source': 'OFFICIAL'}},
+          ],
+        }));
+
+    final wards = await repo.fetchWards();
+    expect([for (final w in wards) w.isSimulated], [true, false]);
+  });
+
+  test('fetchAlert loads one alert; a cancelled one is a 404', () async {
+    final repo = repoWith((req) async => req.url.path == '/api/alerts/1/'
+        ? jsonResponse(simulatedAlertJson())
+        : http.Response('{"detail": "Not found."}', 404));
+
+    expect((await repo.fetchAlert(1)).id, 1);
+    await expectLater(
+      repo.fetchAlert(99),
+      throwsA(isA<ServerException>().having((e) => e.statusCode, 'statusCode', 404)),
+    );
+  });
 }

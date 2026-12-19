@@ -14,11 +14,15 @@ class ActiveAlertsScreen extends StatefulWidget {
     required this.repository,
     required this.language,
     required this.onLanguageChanged,
+    this.onOpenSettings,
   });
 
   final AlertsRepository repository;
   final AppLanguage language;
   final ValueChanged<AppLanguage> onLanguageChanged;
+
+  /// Opens the language and ward settings. No settings icon if null.
+  final VoidCallback? onOpenSettings;
 
   @override
   State<ActiveAlertsScreen> createState() => _ActiveAlertsScreenState();
@@ -70,6 +74,12 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
             language: widget.language,
             onChanged: widget.onLanguageChanged,
           ),
+          if (widget.onOpenSettings != null)
+            IconButton(
+              icon: const Icon(Icons.settings),
+              tooltip: strings.settings,
+              onPressed: widget.onOpenSettings,
+            ),
         ],
       ),
       body: _loading

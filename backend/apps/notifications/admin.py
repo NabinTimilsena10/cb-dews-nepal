@@ -7,9 +7,9 @@ from .models import AlertDelivery, Device
 
 @admin.register(Device)
 class DeviceAdmin(admin.ModelAdmin):
-    list_display = ["__str__", "platform", "language", "ward_list", "user", "is_active", "last_seen"]
-    list_filter = ["is_active", "platform", "language", "wards"]
-    readonly_fields = ["fcm_token", "platform", "user", "language", "wards", "last_seen", "created_at"]
+    list_display = ["__str__", "push_id_type", "platform", "language", "ward_list", "user", "is_active", "last_seen"]
+    list_filter = ["is_active", "push_id_type", "platform", "language", "wards"]
+    readonly_fields = ["push_id", "push_id_type", "platform", "user", "language", "wards", "last_seen", "created_at"]
     fields = readonly_fields + ["is_active"]  # staff may only switch a device off or on
 
     def get_queryset(self, request):
