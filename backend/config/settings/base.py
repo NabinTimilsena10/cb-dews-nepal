@@ -204,6 +204,14 @@ CELERY_BEAT_SCHEDULE = {
 # Empty or missing file = push is not sent and every delivery is marked FAILED with the reason.
 FIREBASE_CREDENTIALS_FILE = env("FIREBASE_CREDENTIALS_FILE", default="")
 
+# SMS (apps/notifications/sms.py). "console" = send nothing, only log the text and mark the
+# delivery SENT as "console:<id>" (the default, safe for development and demos).
+# "sparrow" = really send through Sparrow SMS (NOT yet tested with a real account).
+SMS_PROVIDER = env("SMS_PROVIDER", default="console")
+SPARROW_SMS_TOKEN = env("SPARROW_SMS_TOKEN", default="")
+SPARROW_SMS_SENDER = env("SPARROW_SMS_SENDER", default="")
+SPARROW_SMS_URL = env("SPARROW_SMS_URL", default="https://api.sparrowsms.com/v2/sms/")
+
 # Uploaded files (hazard report photos). They are PRIVATE: there is no public MEDIA_URL.
 # Only the API serves them, after checking who is asking (apps/reports/views.py).
 # In Docker this is a named volume (docker-compose.yml), outside the code folder.

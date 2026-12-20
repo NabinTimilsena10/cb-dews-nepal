@@ -1,4 +1,5 @@
-"""The rules for devices and push deliveries. Views and tasks call these functions."""
+"""The rules for devices, SMS recipients and deliveries (push and SMS). Views and tasks call
+these functions."""
 import logging
 
 from django.db import transaction
@@ -6,13 +7,14 @@ from django.utils import timezone
 
 from apps.alerts.models import Alert
 
-from . import fcm
-from .models import AlertDelivery, Device, ReportNotification
+from . import fcm, sms
+from .models import AlertDelivery, Device, ReportNotification, SmsRecipient
 
 logger = logging.getLogger(__name__)
 
 Status = AlertDelivery.Status
 PUSH = AlertDelivery.Channel.PUSH
+SMS = AlertDelivery.Channel.SMS
 
 
 # --- Devices ---
@@ -96,6 +98,88 @@ def deliver_push(alert_id, last_try=False):
         _send_batch(AlertDelivery, batch, messages, app, last_try, f"alert {alert.pk}")
 
     return queued.count()
+
+
+# --- Sending an alert by SMS ---
+
+
+def sms_recipients_for(alert):
+    """Active SMS recipients in any of the alert's wards. The safety rule: a SIMULATED alert
+    goes ONLY to test recipients (is_test=True), whatever the provider."""
+    recipients = SmsRecipient.objects.filter(is_active=True, wards__in=alert.wards.all()).distinct()
+    if alert.source_type == Alert.SourceType.SIMULATED:
+        recipients = recipients.filter(is_test=True)
+    return recipients
+
+
+def deliver_sms(alert_id, last_try=False):
+    """Send one alert by SMS to every recipient sms_recipients_for() returns.
+
+    Works like deliver_push: one AlertDelivery row (channel SMS) per recipient, only QUEUED
+    rows are sent, so a retry never sends an SMS twice. Each row is saved straight after its
+    SMS, so even a crash half-way does not resend the ones already sent.
+    Returns how many rows hit a temporary error and are still QUEUED (the task retries them);
+    when last_try is True those are marked FAILED instead.
+    """
+    alert = Alert.objects.get(pk=alert_id)
+    queued = AlertDelivery.objects.filter(alert=alert, channel=SMS, status=Status.QUEUED)
+
+    if not alert.is_active:
+        queued.update(status=Status.FAILED, error="Alert is no longer active (cancelled or expired); not sent.")
+        return 0
+
+    AlertDelivery.objects.bulk_create(
+        [AlertDelivery(alert=alert, sms_recipient=r, channel=SMS) for r in sms_recipients_for(alert)],
+        ignore_conflicts=True,
+    )
+    # Checked again at sending time: a recipient may have changed since the row was made.
+    queued.filter(sms_recipient__is_active=False).update(
+        status=Status.FAILED, error="SMS recipient was switched off before the alert was sent."
+    )
+    if alert.source_type == Alert.SourceType.SIMULATED:
+        queued.filter(sms_recipient__is_test=False).update(
+            status=Status.FAILED, error="SIMULATED alerts are sent only to TEST recipients; not sent."
+        )
+
+    pending = list(queued.select_related("sms_recipient"))
+    if not pending:
+        return 0
+
+    try:
+        provider = sms.get_provider()
+    except sms.SmsNotConfigured as error:
+        logger.warning("SMS for alert %s not sent: %s", alert.pk, error)
+        queued.update(status=Status.FAILED, error=str(error))
+        return 0
+
+    wards = list(alert.wards.all())
+    for delivery in pending:
+        recipient = delivery.sms_recipient
+        text = sms.build_alert_sms(alert, recipient.language, wards)
+        try:
+            result = provider.send(recipient.phone, text)
+        except Exception as error:  # a bug or surprise in the provider: never lose the others
+            logger.exception("SMS provider %s crashed for alert %s", provider.name, alert.pk)
+            result = sms.SendResult(ok=False, temporary=True, error=f"{type(error).__name__}: {error}")
+        _record_sms(delivery, text, result, last_try)
+
+    return queued.count()
+
+
+def _record_sms(delivery, text, result, last_try):
+    now = timezone.now()
+    delivery.attempts += 1
+    delivery.message = text
+    delivery.sms_parts = sms.sms_size(text).parts
+    if result.ok:
+        delivery.status, delivery.provider_ref, delivery.sent_at, delivery.error = Status.SENT, result.provider_ref, now, ""
+    elif result.temporary and not last_try:
+        delivery.error = f"Temporary error, will retry: {result.error}"  # stays QUEUED
+    elif result.temporary:
+        delivery.status, delivery.error = Status.FAILED, f"Gave up after {delivery.attempts} attempts: {result.error}"
+    else:
+        delivery.status, delivery.error = Status.FAILED, result.error
+    delivery.save(update_fields=["status", "provider_ref", "sent_at", "error", "attempts", "message", "sms_parts", "updated_at"])
 
 
 # --- Telling a reporter their report was decided ---

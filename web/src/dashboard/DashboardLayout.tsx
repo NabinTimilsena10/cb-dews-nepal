@@ -1,4 +1,4 @@
-import { Activity, BellRing, CloudRain, ExternalLink, FilePlus2, Languages, LayoutDashboard, LogOut, MessageSquareWarning, ScrollText } from 'lucide-react'
+import { Activity, BellRing, CloudRain, ExternalLink, FilePlus2, Languages, LayoutDashboard, LogOut, MessageSquareText, MessageSquareWarning, ScrollText } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router'
@@ -29,6 +29,10 @@ export function DashboardLayout({ user }: { user: SessionUser }) {
     ...(canChange ? [{ to: '/dashboard/alerts/new', label: t('dashboard.nav.newDraft'), icon: FilePlus2, active: isNew }] : []),
     { to: '/dashboard/reports', label: t('dashboard.nav.reports'), icon: MessageSquareWarning, active: pathname.startsWith('/dashboard/reports') },
     { to: '/dashboard/rainfall', label: t('dashboard.nav.rainfall'), icon: CloudRain, active: pathname === '/dashboard/rainfall' },
+    // Phone numbers are personal data: only AUTHORITY and ADMIN see this page.
+    ...(canChange
+      ? [{ to: '/dashboard/sms-recipients', label: t('dashboard.nav.smsRecipients'), icon: MessageSquareText, active: pathname === '/dashboard/sms-recipients' }]
+      : []),
     { to: '/dashboard/audit', label: t('dashboard.nav.audit'), icon: ScrollText, active: pathname === '/dashboard/audit' },
   ]
 

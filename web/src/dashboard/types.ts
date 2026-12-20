@@ -68,11 +68,24 @@ export interface AlertReview {
   approved_by: Person | null
   allowed_actions: AlertAction[]
   target_devices: { total: number; by_ward: (WardName & { ward: number; devices: number })[] }
+  /** Who a publish would reach by SMS (SIMULATED alerts: TEST recipients only). */
+  target_sms: SmsTarget
   deliveries: Record<'PUSH' | 'SMS', DeliveryCounts>
   risk_assessments: WhyAssessment[]
   superseded_by: number[]
   /** The verified citizen report(s) this draft was made from. */
   source_reports: { id: number; hazard_type: ReportHazard; status: ReportStatus; is_simulated: boolean }[]
+}
+
+export interface SmsTarget {
+  total: number
+  /** SMS parts of all those messages together (what the provider charges for). */
+  parts: number
+  /** True for SIMULATED alerts: only recipients marked TEST get the SMS. */
+  test_only: boolean
+  by_ward: (WardName & { ward: number; recipients: number })[]
+  /** The exact SMS text per language. */
+  preview: { language: 'en' | 'ne'; text: string; parts: number; encoding: 'GSM-7' | 'UCS-2' }[]
 }
 
 export type IngestionStatus = 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED'
@@ -100,6 +113,16 @@ export interface Overview {
     recent_failures: IngestionRun[]
   }
   push_24h: { sent: number; failed: number; queued: number; active_devices: number }
+  sms_24h: {
+    sent: number
+    failed: number
+    queued: number
+    parts_sent: number
+    active_recipients: number
+    active_test_recipients: number
+    /** "console" = nothing is really sent (logged only); "sparrow" = real SMS. */
+    provider: string
+  }
 }
 
 export interface RainfallPoint {
@@ -227,4 +250,36 @@ export interface ReportDetail {
   allowed_actions: ReportAction[]
   duplicate_radius_m: number
   duplicate_window_hours: number
+}
+
+// --- SMS recipients (backend apps/notifications, AUTHORITY / ADMIN only) ---
+
+/** GET /api/sms-recipients/ */
+export interface SmsRecipient {
+  id: number
+  name: string
+  phone: string
+  language: 'ne' | 'en'
+  wards: number[]
+  role_note: string
+  /** "2026-12-20" */
+  consent_given_on: string
+  /** A test phone: gets SIMULATED alerts. Only test recipients ever get SIMULATED alerts. */
+  is_test: boolean
+  is_active: boolean
+  added_by: number | null
+  added_by_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** What the add / edit form sends (POST, PATCH /api/sms-recipients/). */
+export interface SmsRecipientInput {
+  name: string
+  phone: string
+  language: 'ne' | 'en'
+  wards: number[]
+  role_note: string
+  consent_given_on: string
+  is_test: boolean
 }

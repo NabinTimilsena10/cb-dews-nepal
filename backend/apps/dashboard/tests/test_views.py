@@ -1,5 +1,5 @@
 """Tests for /api/dashboard/overview/ and /api/dashboard/rainfall/. All data is made up."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.contrib.gis.geos import Point
@@ -11,7 +11,7 @@ from apps.alerts.tests.conftest import second_officer  # noqa: F401  (fixture)
 from apps.alerts import services
 from apps.alerts.models import Alert
 from apps.monitoring.models import IngestionRun, MonitoringPoint, Reading
-from apps.notifications.models import AlertDelivery, Device
+from apps.notifications.models import AlertDelivery, Device, SmsRecipient
 from apps.risk.models import Threshold
 
 pytestmark = pytest.mark.django_db
@@ -105,8 +105,9 @@ def test_overview_counts_push_deliveries_of_the_last_24_hours(api, login_as, mak
         delivery = AlertDelivery.objects.create(alert=alert, device=device, channel="PUSH", status=status)
         if i == 4:
             AlertDelivery.objects.filter(pk=delivery.pk).update(created_at=hours_ago(25))
-    sms_device = Device.objects.create(push_id="sim-sms", platform="ANDROID", is_active=False)
-    AlertDelivery.objects.create(alert=alert, device=sms_device, channel="SMS", status="SENT")
+    # An SMS delivery is counted separately (sms_24h), not as a push.
+    recipient = SmsRecipient.objects.create(name="Test", phone="9800000301", consent_given_on=date(2026, 12, 1))
+    AlertDelivery.objects.create(alert=alert, sms_recipient=recipient, channel="SMS", status="SENT")
 
     push = api.get("/api/dashboard/overview/").json()["push_24h"]
 

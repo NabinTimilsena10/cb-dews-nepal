@@ -1,7 +1,7 @@
 """Summaries for the authority dashboard (COORDINATOR, AUTHORITY and ADMIN; read only).
 
     GET /api/dashboard/overview/          alerts waiting for a decision, new hazard reports,
-                                          data health, push stats
+                                          data health, push and SMS stats
     GET /api/dashboard/rainfall/?ward=1   hourly rain (72 h back, 24 h ahead) + thresholds
 
 The current risk per ward comes from the public /api/risk/current/.
@@ -9,7 +9,8 @@ The current risk per ward comes from the public /api/risk/current/.
 from collections import Counter
 from datetime import timedelta
 
-from django.db.models import Max
+from django.conf import settings
+from django.db.models import Max, Sum
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers
@@ -21,7 +22,7 @@ from apps.alerts.models import Alert
 from apps.geo.models import Ward
 from apps.monitoring.models import IngestionRun, Reading
 from apps.monitoring.services import last_updated
-from apps.notifications.models import AlertDelivery, Device
+from apps.notifications.models import AlertDelivery, Device, SmsRecipient
 from apps.reports.models import HazardReport
 from apps.risk.engine import thresholds_for
 from apps.risk.models import Hazard, Threshold
@@ -44,6 +45,7 @@ class Overview(APIView):
             "reports": report_counts(),
             "ingestion": ingestion_health(now),
             "push_24h": push_stats(now),
+            "sms_24h": sms_stats(now),
         })
 
 
@@ -104,6 +106,22 @@ def push_stats(now):
         "failed": counts[AlertDelivery.Status.FAILED],
         "queued": counts[AlertDelivery.Status.QUEUED],
         "active_devices": Device.objects.filter(is_active=True).count(),
+    }
+
+
+def sms_stats(now):
+    """SMS deliveries created in the last 24 hours, by status, and the SMS parts sent."""
+    recent = AlertDelivery.objects.filter(channel=AlertDelivery.Channel.SMS, created_at__gte=now - DAY)
+    counts = Counter(recent.values_list("status", flat=True))
+    active = SmsRecipient.objects.filter(is_active=True)
+    return {
+        "sent": counts[AlertDelivery.Status.SENT],
+        "failed": counts[AlertDelivery.Status.FAILED],
+        "queued": counts[AlertDelivery.Status.QUEUED],
+        "parts_sent": recent.filter(status=AlertDelivery.Status.SENT).aggregate(n=Sum("sms_parts"))["n"] or 0,
+        "active_recipients": active.count(),
+        "active_test_recipients": active.filter(is_test=True).count(),
+        "provider": (settings.SMS_PROVIDER or "console").lower(),
     }
 
 

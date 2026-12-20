@@ -1,4 +1,4 @@
-import { ArrowRight, CircleCheck, CircleX, Clock, FilePen, Megaphone, MessageSquareWarning, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleX, Clock, FilePen, Megaphone, MessageSquareText, MessageSquareWarning, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react'
 import type * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -46,6 +46,7 @@ export function OverviewPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <DataHealth ingestion={overview.data.ingestion} />
           <PushStats push={overview.data.push_24h} />
+          <SmsStats sms={overview.data.sms_24h} />
         </div>
       )}
     </div>
@@ -326,6 +327,50 @@ function PushStats({ push }: { push: Overview['push_24h'] }) {
         {t('dashboard.overview.devices')}: <strong>{formatNumber(push.active_devices, language)}</strong>
       </p>
       <p className="text-sm text-muted-foreground">{t('dashboard.overview.pushNote')}</p>
+    </Card>
+  )
+}
+
+function SmsStats({ sms }: { sms: Overview['sms_24h'] }) {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  const n = (value: number) => formatNumber(value, language)
+  const tiles: [string, number, React.ReactNode, string][] = [
+    ['sent', sms.sent, <CircleCheck key="i" aria-hidden="true" className="size-5 text-sev-low" />, ''],
+    ['failed', sms.failed, <CircleX key="i" aria-hidden="true" className="size-5 text-sev-critical" />, sms.failed > 0 ? 'text-destructive' : ''],
+    ['queued', sms.queued, <Clock key="i" aria-hidden="true" className="size-5 text-muted-foreground" />, ''],
+  ]
+  return (
+    <Card data-testid="sms-stats">
+      <CardHeader>
+        <h2>{t('dashboard.overview.smsTitle')}</h2>
+      </CardHeader>
+      <dl className="grid grid-cols-3 gap-3">
+        {tiles.map(([key, value, icon, tone]) => (
+          <div key={key} className="flex flex-col gap-1 rounded-md bg-muted p-3">
+            <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              {icon}
+              {t(`dashboard.overview.${key as 'sent' | 'failed' | 'queued'}`)}
+            </dt>
+            <dd className={cn('text-3xl font-bold', tone)}>{n(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span className="flex items-center gap-2">
+          <MessageSquareText aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t('dashboard.overview.smsRecipients')}: <strong>{n(sms.active_recipients)}</strong>
+          {sms.active_test_recipients > 0 && (
+            <span className="text-muted-foreground">({t('dashboard.overview.smsTestRecipients', { n: n(sms.active_test_recipients) })})</span>
+          )}
+        </span>
+        <span>
+          {t('dashboard.overview.smsParts')}: <strong>{n(sms.parts_sent)}</strong>
+        </span>
+      </p>
+      <p className={cn('text-sm', sms.provider === 'console' ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+        {sms.provider === 'console' ? t('dashboard.overview.smsConsole') : t('dashboard.overview.smsNote', { provider: sms.provider })}
+      </p>
     </Card>
   )
 }

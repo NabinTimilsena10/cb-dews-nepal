@@ -166,15 +166,16 @@ def test_cancelled_alert_is_not_sent(fake_fcm, publish, ward_a):
 
 
 def test_publishing_queues_the_task_after_commit(publish, django_capture_on_commit_callbacks):
-    with mock.patch("apps.alerts.services.send_alert_push") as task:
+    with mock.patch("apps.alerts.services.send_alert_push") as task, mock.patch("apps.alerts.services.send_alert_sms"):
         with django_capture_on_commit_callbacks(execute=True):
             alert = publish()
     task.delay.assert_called_once_with(alert.pk)
 
 
 def test_approving_does_not_queue_the_task(ward_a, django_capture_on_commit_callbacks):
-    with mock.patch("apps.alerts.services.send_alert_push") as task:
+    with mock.patch("apps.alerts.services.send_alert_push") as task, mock.patch("apps.alerts.services.send_alert_sms") as sms_task:
         with django_capture_on_commit_callbacks(execute=True):
             alert = alert_services.create_alert(None, alert_data(ward_a))
             alert_services.approve_alert(alert, None)
     task.delay.assert_not_called()
+    sms_task.delay.assert_not_called()

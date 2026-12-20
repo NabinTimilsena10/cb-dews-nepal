@@ -8,7 +8,8 @@ import { ApiError } from '@/lib/api'
 import { apiRequest } from '@/lib/auth'
 
 import type {
-  AlertInput, AlertReview, AuditEntry, Overview, Page, Rainfall, ReportDetail, ReportStatusAction, StaffAlert, StaffReport, StatusAction,
+  AlertInput, AlertReview, AuditEntry, Overview, Page, Rainfall, ReportDetail, ReportStatusAction, SmsRecipient, SmsRecipientInput,
+  StaffAlert, StaffReport, StatusAction,
 } from './types'
 
 const ONE_MINUTE = 60_000
@@ -230,5 +231,28 @@ export function useCreateAlertFromReport(id: number) {
   return useMutation({
     mutationFn: () => apiRequest<StaffAlert>(`/api/reports/${id}/create-alert/`, { method: 'POST' }),
     onSettled: refreshAll,
+  })
+}
+
+// --- SMS recipients (AUTHORITY / ADMIN) ---
+
+export function useSmsRecipients() {
+  return useQuery({
+    queryKey: ['staff', 'sms-recipients'],
+    queryFn: ({ signal }) => apiRequest<SmsRecipient[]>('/api/sms-recipients/', { signal }),
+    retry,
+  })
+}
+
+/** Add (no id) or change a recipient. Also used to switch one off: { is_active: false }. */
+export function useSaveSmsRecipient() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: number; input: Partial<SmsRecipientInput> & { is_active?: boolean } }) =>
+      id === undefined
+        ? apiRequest<SmsRecipient>('/api/sms-recipients/', { method: 'POST', body: input })
+        : apiRequest<SmsRecipient>(`/api/sms-recipients/${id}/`, { method: 'PATCH', body: input }),
+    // The overview and alert pages count recipients too.
+    onSettled: () => client.invalidateQueries({ queryKey: ['staff'] }),
   })
 }

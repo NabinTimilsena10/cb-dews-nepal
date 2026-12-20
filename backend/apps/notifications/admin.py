@@ -1,8 +1,9 @@
-"""Admin pages for devices and deliveries. Both are view-only records: devices come from
-the app and deliveries from the sending task, so nobody edits them by hand."""
+"""Admin pages for devices, SMS recipients and deliveries. Devices and deliveries are view-only
+records: devices come from the app and deliveries from the sending tasks, so nobody edits them
+by hand. SMS recipients are normally managed in the dashboard ("SMS recipients")."""
 from django.contrib import admin
 
-from .models import AlertDelivery, Device, ReportNotification
+from .models import AlertDelivery, Device, ReportNotification, SmsRecipient
 
 
 @admin.register(Device)
@@ -23,11 +24,27 @@ class DeviceAdmin(admin.ModelAdmin):
         return False
 
 
+@admin.register(SmsRecipient)
+class SmsRecipientAdmin(admin.ModelAdmin):
+    list_display = ["name", "phone", "language", "role_note", "consent_given_on", "is_test", "is_active"]
+    list_filter = ["is_active", "is_test", "language", "wards"]
+    search_fields = ["name", "phone", "role_note"]
+    readonly_fields = ["added_by", "created_at", "updated_at"]
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.added_by = request.user
+        super().save_model(request, obj, form, change)
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # switch off instead (is_active), so the delivery history stays
+
+
 @admin.register(AlertDelivery)
 class AlertDeliveryAdmin(admin.ModelAdmin):
-    list_display = ["alert", "device", "channel", "status", "attempts", "sent_at", "short_error"]
+    list_display = ["alert", "channel", "device", "sms_recipient", "status", "sms_parts", "attempts", "sent_at", "short_error"]
     list_filter = ["status", "channel"]
-    list_select_related = ["alert", "device"]
+    list_select_related = ["alert", "device", "sms_recipient"]
     search_fields = ["provider_ref", "error"]
     date_hierarchy = "created_at"
 

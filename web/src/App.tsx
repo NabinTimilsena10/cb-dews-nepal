@@ -11,6 +11,7 @@ import { AlertReviewPage } from '@/dashboard/AlertReviewPage'
 import { AlertsListPage } from '@/dashboard/AlertsListPage'
 import { AuditLogPage } from '@/dashboard/AuditLogPage'
 import { OverviewPage } from '@/dashboard/OverviewPage'
+import { SmsRecipientsPage } from '@/dashboard/SmsRecipientsPage'
 import { AlertDetailPage } from '@/pages/AlertDetailPage'
 import { ContactsPage } from '@/pages/ContactsPage'
 import { HomePage } from '@/pages/HomePage'
@@ -57,6 +58,7 @@ export function App() {
           <Route path="reports" element={<Lazy height="h-96"><ReportsListPage /></Lazy>} />
           <Route path="reports/:id" element={<Lazy height="h-96"><ReportDetailPage /></Lazy>} />
           <Route path="rainfall" element={<Lazy height="h-96"><RainfallPage /></Lazy>} />
+          <Route path="sms-recipients" element={<SmsRecipientsPage />} />
           <Route path="audit" element={<AuditLogPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

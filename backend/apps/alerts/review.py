@@ -4,6 +4,7 @@
 - who created and approved it (empty = the system, i.e. the threshold engine),
 - which actions the current user may take now (services.allowed_actions),
 - how many phones would get a push if it were published, per ward,
+- how many SMS recipients would get an SMS, and how many SMS parts that is in total,
 - how many push / SMS deliveries were SENT, FAILED or still QUEUED,
 - for automatic drafts: WHY the engine made it (the risk assessment, the metrics it
   measured, the thresholds it crossed and the data source),
@@ -11,7 +12,9 @@
 """
 from collections import Counter
 
+from apps.notifications import sms
 from apps.notifications.models import AlertDelivery, Device
+from apps.notifications.services import sms_recipients_for
 from apps.risk.models import RiskAssessment, Threshold
 
 from . import services
@@ -33,6 +36,7 @@ def build_review(alert, user, context=None):
         "approved_by": person(alert.approved_by),
         "allowed_actions": services.allowed_actions(alert, user),
         "target_devices": target_devices(wards),
+        "target_sms": target_sms(alert, wards),
         "deliveries": delivery_counts(alert),
         "risk_assessments": why(alert),
         "superseded_by": list(alert.superseded_by.values_list("pk", flat=True)),
@@ -50,6 +54,33 @@ def target_devices(wards):
             {"ward": w.pk, "name_en": w.name_en, "name_ne": w.name_ne, "devices": active.filter(wards=w).count()}
             for w in wards
         ],
+    }
+
+
+def target_sms(alert, wards):
+    """The SMS recipients a publish would reach (the same rule as deliver_sms, including
+    "SIMULATED only to TEST recipients"), and the SMS parts their messages take in total.
+    A recipient in two of the wards is counted once. "preview" is the text in each language,
+    so staff can read the SMS before publishing."""
+    recipients = list(sms_recipients_for(alert).prefetch_related("wards"))
+    preview = []
+    for language in ("en", "ne"):
+        text = sms.build_alert_sms(alert, language, wards)
+        size = sms.sms_size(text)
+        preview.append({"language": language, "text": text, "parts": size.parts, "encoding": size.encoding})
+    parts = {p["language"]: p["parts"] for p in preview}
+    return {
+        "total": len(recipients),
+        "parts": sum(parts[r.language] for r in recipients),
+        "test_only": alert.source_type == alert.SourceType.SIMULATED,
+        "by_ward": [
+            {
+                "ward": w.pk, "name_en": w.name_en, "name_ne": w.name_ne,
+                "recipients": sum(1 for r in recipients if w in r.wards.all()),
+            }
+            for w in wards
+        ],
+        "preview": preview,
     }
 
 

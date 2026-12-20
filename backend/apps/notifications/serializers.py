@@ -1,13 +1,18 @@
-"""Checks the data the app sends when it registers or unregisters for push alerts."""
+"""Checks the data the app sends when it registers or unregisters for push alerts, and the
+SMS recipients staff add in the dashboard."""
 import re
 
 from django.core.validators import RegexValidator
+from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
+from apps.accounts.fields import validate_nepali_mobile
 from apps.accounts.models import User
+from apps.accounts.serializers import PhoneInputField
 from apps.geo.models import Ward
 
-from .models import Device
+from .models import Device, SmsRecipient, validate_mobile_prefix
 
 MAX_WARDS = 10
 # Any push ID: letters, digits and a few symbols, no spaces.
@@ -52,3 +57,40 @@ class DeviceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Device
         fields = ["id", "push_id_type", "platform", "language", "ward_ids", "is_active", "last_seen"]
+
+
+class SmsRecipientSerializer(serializers.ModelSerializer):
+    """An SMS recipient, as the dashboard reads and writes it (AUTHORITY / ADMIN only).
+    +977 and spaces are accepted in the number and removed before it is checked and stored."""
+
+    phone = PhoneInputField(
+        max_length=20,
+        validators=[
+            validate_nepali_mobile, validate_mobile_prefix,
+            UniqueValidator(SmsRecipient.objects.all(), message="An SMS recipient with this number already exists."),
+        ],
+    )
+    wards = serializers.PrimaryKeyRelatedField(queryset=Ward.objects.all(), many=True, allow_empty=False)
+    added_by_name = serializers.CharField(source="added_by.full_name", read_only=True, default=None)
+
+    class Meta:
+        model = SmsRecipient
+        fields = [
+            "id", "name", "phone", "language", "wards", "role_note", "consent_given_on", "is_test", "is_active",
+            "added_by", "added_by_name", "created_at", "updated_at",
+        ]
+        read_only_fields = ["added_by", "created_at", "updated_at"]
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Write the person's name.")
+        return value
+
+    def validate_consent_given_on(self, value):
+        if value > timezone.localdate():
+            raise serializers.ValidationError("The consent date cannot be in the future.")
+        return value
+
+    def validate_wards(self, wards):
+        return list(dict.fromkeys(wards))

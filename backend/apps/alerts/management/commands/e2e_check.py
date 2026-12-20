@@ -10,11 +10,17 @@ real server over HTTP and uses the real database, Celery worker and Firebase, so
 whether the whole chain works right now:
 
   log in -> create SIMULATED alert -> approve -> publish -> listed in /api/alerts/active/
-  -> push delivery recorded -> cancel -> no longer listed
+  -> push delivery recorded -> SMS deliveries recorded (TEST recipients only) -> cancel
+  -> no longer listed
+
+SMS: a SIMULATED alert may go only to SMS recipients marked TEST. The check fails if any SMS
+row points to a non-test recipient. With the console provider (the default) nothing is really
+sent: rows are SENT with provider_ref "console:...". Add the two TEST recipients with
+"python manage.py seed_sms_recipients"; without them the SMS step is skipped.
 
 --with-risk also checks the automatic path:
   simulate_rain -> risk engine -> automatic SIMULATED DRAFT -> approve -> publish
-  -> listed -> push delivery recorded -> (clean-up) cancelled -> no longer listed
+  -> listed -> push and SMS deliveries recorded -> (clean-up) cancelled -> no longer listed
 
 --with-reports checks citizen hazard reports:
   test citizen logs in -> submits a SIMULATED report with a generated photo that carries GPS
@@ -58,7 +64,7 @@ from apps.accounts.models import User
 from apps.alerts import services
 from apps.alerts.models import Alert
 from apps.geo.models import Ward
-from apps.notifications.models import AlertDelivery, Device
+from apps.notifications.models import AlertDelivery, Device, SmsRecipient
 from apps.reports.demo import demo_photo, has_gps
 from apps.reports.models import HazardReport, delete_reports
 from apps.risk import engine
@@ -163,6 +169,7 @@ class Command(BaseCommand):
         self.report_ids = []  # reports this run submitted, deleted at clean-up
         self.rain_added = False
         self.pushes_sent = 0
+        self.sms_sent = 0
         self.push_recipients = f"phones subscribed to {WARD_NAME}"
         self.staff = None
         self.token = None
@@ -212,6 +219,7 @@ class Command(BaseCommand):
         self.change_status(alert_id, "publish", "PUBLISHED")
         self.check_listed(alert_id, True)
         self.check_push(alert_id)
+        self.check_sms(alert_id)
         status, body = self.api("POST", f"/api/alerts/{alert_id}/cancel/", {"reason": CLEANUP_REASON})
         self.expect(status == 200 and body.get("status") == "CANCELLED", f"Cancel alert #{alert_id}", f"HTTP {status}: {body}")
         self.record("PASS", f"Cancel alert #{alert_id}", "CANCELLED")
@@ -253,6 +261,7 @@ class Command(BaseCommand):
         self.change_status(draft.pk, "publish", "PUBLISHED")
         self.check_listed(draft.pk, True)
         self.check_push(draft.pk)
+        self.check_sms(draft.pk)
 
     def report_chain(self):
         password = f"Sim-{secrets.token_urlsafe(18)}"  # new every run, never stored
@@ -413,6 +422,50 @@ class Command(BaseCommand):
             refs = ", ".join(r.provider_ref.rsplit("/", 1)[-1] for r in rows)
             self.record("PASS", step, f"{detail} to {devices} subscribed phone(s); FCM id {refs}")
 
+    def check_sms(self, alert_id):
+        """Wait for the worker to record the SMS deliveries. Checks the safety rule too: this
+        SIMULATED alert must have reached ONLY active TEST recipients in the ward, each once."""
+        step = f"SMS deliveries for #{alert_id}"
+        expected = set(
+            SmsRecipient.objects.filter(is_active=True, is_test=True, wards=self.ward).values_list("pk", flat=True)
+        )
+        provider = (settings.SMS_PROVIDER or "console").lower()
+        if not expected:
+            self.record("SKIP", step, f"no active TEST SMS recipient in {WARD_NAME} (run seed_sms_recipients)")
+            return
+        deadline = time.monotonic() + self.wait
+        while True:
+            rows = list(AlertDelivery.objects.filter(alert_id=alert_id, channel=AlertDelivery.Channel.SMS)
+                        .select_related("sms_recipient"))
+            done = len(rows) >= len(expected) and all(r.status != AlertDelivery.Status.QUEUED for r in rows)
+            if done or time.monotonic() > deadline:
+                break
+            time.sleep(1)
+
+        not_test = [r.sms_recipient_id for r in rows if not r.sms_recipient.is_test]
+        if not_test:
+            self.record("FAIL", step, f"SAFETY RULE BROKEN: SIMULATED alert has SMS rows for non-test recipients {not_test}")
+            return
+        counts = Counter(r.status for r in rows)
+        detail = ", ".join(f"{s} {n}" for s, n in sorted(counts.items())) or "no SMS AlertDelivery record"
+        errors = sorted({r.error for r in rows if r.error})
+        if errors:
+            detail += " | " + " | ".join(errors)[:300]
+        reached = {r.sms_recipient_id for r in rows}
+        if reached != expected:
+            self.record("FAIL", step, f"{detail}; expected TEST recipients {sorted(expected)}, got {sorted(reached)}. "
+                                      "Is the worker running the new code? (docker compose restart worker)")
+        elif counts[AlertDelivery.Status.QUEUED] or counts[AlertDelivery.Status.FAILED]:
+            self.record("FAIL", step, f"{detail} (provider {provider})")
+        elif not all(r.message.startswith(("DEMO, NOT REAL:", "DEMO:")) for r in rows):
+            self.record("FAIL", step, "an SMS for a SIMULATED alert does not start with DEMO")
+        else:
+            self.sms_sent += len(rows)
+            parts = sum(r.sms_parts or 0 for r in rows)
+            refs = ", ".join(r.provider_ref for r in rows)
+            self.record("PASS", step, f"{detail} to {len(rows)} TEST recipient(s), {parts} SMS part(s), "
+                                      f"provider {provider}, DEMO prefix present; {refs}")
+
     # --- Helpers ---
 
     def api(self, method, path, body=None, auth=True, token=None, files=None, raw=False):
@@ -466,6 +519,10 @@ class Command(BaseCommand):
         totals = f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped"
         if self.pushes_sent:
             self.stdout.write(f"\n{self.pushes_sent} push notification(s) were SENT to {self.push_recipients}.")
+        if self.sms_sent:
+            provider = (settings.SMS_PROVIDER or "console").lower()
+            how = "logged only, NOT really sent (console provider)" if provider == "console" else f"sent via {provider}"
+            self.stdout.write(f"{self.sms_sent} SMS to TEST recipients: {how}.")
         if counts["FAIL"]:
             raise CommandError(f"RESULT: FAIL ({totals})")
         self.stdout.write(self.style.SUCCESS(f"RESULT: PASS ({totals})"))

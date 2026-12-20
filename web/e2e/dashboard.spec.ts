@@ -99,12 +99,13 @@ test('staff: create, approve, publish and cancel a SIMULATED alert', async ({ pa
   await expect(statusBadge(page)).toHaveText('Approved')
   await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0)
 
-  // --- Publish: the dialog states how many devices in which ward ---
+  // --- Publish: the dialog states how many phones (push) and SMS recipients in which ward ---
   await page.getByRole('button', { name: 'Publish' }).click()
   const publishDialog = page.getByRole('dialog', { name: 'Publish this alert now?' })
   await expect(publishDialog.getByTestId('confirm-consequences').locator('li').first()).toHaveText(
-    /^(This will send a push notification to \d+ devices? in Demo Ward A\.|No phone is registered for Demo Ward A, so no push notification will be sent\.)$/,
+    /^(This will send to \d+ phones? \(push\) and \d+ SMS recipients? \(\d+ SMS parts?\) in Demo Ward A\.|No phone and no SMS recipient is registered for Demo Ward A, so nothing will be sent by push or SMS\.)$/,
   )
+  await expect(publishDialog).toContainText('SMS for this SIMULATED alert goes only to recipients marked TEST.')
   await expect(publishDialog).toContainText('DEMO – NOT REAL')
   await publishDialog.getByRole('button', { name: 'Publish' }).click()
   await expect(statusBadge(page)).toHaveText('Published')

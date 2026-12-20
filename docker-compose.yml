@@ -20,6 +20,10 @@ x-django: &django
     CELERY_BROKER_URL: redis://redis:6379/0
     ALERT_REQUIRE_SECOND_APPROVER: ${ALERT_REQUIRE_SECOND_APPROVER:-False}
     FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-/app/secrets/firebase-service-account.json}
+    # SMS: "console" (default) sends nothing and only logs; "sparrow" sends real SMS.
+    SMS_PROVIDER: ${SMS_PROVIDER:-console}
+    SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
+    SPARROW_SMS_SENDER: ${SPARROW_SMS_SENDER:-}
     # Test staff account for "manage.py e2e_check" (empty = the check refuses to run)
     E2E_STAFF_PHONE: ${E2E_STAFF_PHONE:-}
     E2E_STAFF_PASSWORD: ${E2E_STAFF_PASSWORD:-}

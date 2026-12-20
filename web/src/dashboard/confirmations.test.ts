@@ -5,7 +5,12 @@ import i18n from '@/i18n'
 import { confirmationFor, reasonError } from './confirmations'
 import type { AlertReview } from './types'
 
-function review(overrides: Partial<AlertReview['alert']> = {}, devices = 3, wards = [{ id: 1, name_en: 'Demo Ward A', name_ne: 'डेमो वडा A' }]): AlertReview {
+function review(
+  overrides: Partial<AlertReview['alert']> = {},
+  devices = 3,
+  wards = [{ id: 1, name_en: 'Demo Ward A', name_ne: 'डेमो वडा A' }],
+  sms: Partial<AlertReview['target_sms']> = {},
+): AlertReview {
   return {
     alert: {
       id: 7, title_en: 'T', title_ne: 'T', message_en: 'M', message_ne: 'M', instructions_en: 'I', instructions_ne: 'I',
@@ -19,6 +24,7 @@ function review(overrides: Partial<AlertReview['alert']> = {}, devices = 3, ward
     approved_by: null,
     allowed_actions: ['publish', 'cancel'],
     target_devices: { total: devices, by_ward: [] },
+    target_sms: { total: 0, parts: 0, test_only: false, by_ward: [], preview: [], ...sms },
     deliveries: { PUSH: { QUEUED: 0, SENT: 0, FAILED: 0 }, SMS: { QUEUED: 0, SENT: 0, FAILED: 0 } },
     risk_assessments: [],
     superseded_by: [],
@@ -29,25 +35,36 @@ function review(overrides: Partial<AlertReview['alert']> = {}, devices = 3, ward
 const t = i18n.t.bind(i18n)
 
 describe('publish confirmation', () => {
-  it('says how many devices in which wards get a push', () => {
-    const c = confirmationFor('publish', review({}, 3), 'en', t)
-    expect(c.consequences[0]).toBe('This will send a push notification to 3 devices in Demo Ward A.')
+  it('says how many phones (push) and SMS recipients (with SMS parts) in which wards it reaches', () => {
+    const c = confirmationFor('publish', review({}, 3, undefined, { total: 2, parts: 3 }), 'en', t)
+    expect(c.consequences[0]).toBe('This will send to 3 phones (push) and 2 SMS recipients (3 SMS parts) in Demo Ward A.')
     expect(c.needsReason).toBe(false)
   })
 
-  it('uses the singular for one device and lists every ward', () => {
+  it('uses the singular for one of each and lists every ward', () => {
     const wards = [
       { id: 1, name_en: 'Demo Ward A', name_ne: 'डेमो वडा A' },
       { id: 2, name_en: 'Demo Ward B', name_ne: 'डेमो वडा B' },
     ]
-    const c = confirmationFor('publish', review({}, 1, wards), 'en', t)
-    expect(c.consequences[0]).toBe('This will send a push notification to 1 device in Demo Ward A, Demo Ward B.')
+    const c = confirmationFor('publish', review({}, 1, wards, { total: 1, parts: 1 }), 'en', t)
+    expect(c.consequences[0]).toBe('This will send to 1 phone (push) and 1 SMS recipient (1 SMS part) in Demo Ward A, Demo Ward B.')
   })
 
-  it('says honestly when no phone will get a push', () => {
-    const c = confirmationFor('publish', review({}, 0), 'en', t)
-    expect(c.consequences[0]).toBe('No phone is registered for Demo Ward A, so no push notification will be sent.')
+  it('shows zero SMS recipients when only phones are reached', () => {
+    const c = confirmationFor('publish', review({}, 3), 'en', t)
+    expect(c.consequences[0]).toBe('This will send to 3 phones (push) and 0 SMS recipients (0 SMS parts) in Demo Ward A.')
   })
+
+  it('says honestly when nobody will get a push or an SMS', () => {
+    const c = confirmationFor('publish', review({}, 0), 'en', t)
+    expect(c.consequences[0]).toBe('No phone and no SMS recipient is registered for Demo Ward A, so nothing will be sent by push or SMS.')
+  })
+
+  it('says that a SIMULATED alert goes by SMS only to TEST recipients', () => {
+    const c = confirmationFor('publish', review({ source_type: 'SIMULATED' }, 1, undefined, { total: 2, parts: 3, test_only: true }), 'en', t)
+    expect(c.consequences[1]).toBe('SMS for this SIMULATED alert goes only to recipients marked TEST.')
+  })
+
 
   it('mentions the expiry, and whether it is a demo or a real warning', () => {
     const real = confirmationFor('publish', review({ source_type: 'OFFICIAL' }), 'en', t)
@@ -62,8 +79,8 @@ describe('publish confirmation', () => {
 
   it('in Nepali: Nepali ward names and Devanagari digits', async () => {
     await i18n.changeLanguage('ne')
-    const c = confirmationFor('publish', review({}, 12), 'ne', i18n.t.bind(i18n))
-    expect(c.consequences[0]).toBe('यसले डेमो वडा A का १२ उपकरणमा पुस सूचना पठाउनेछ।')
+    const c = confirmationFor('publish', review({}, 12, undefined, { total: 2, parts: 3 }), 'ne', i18n.t.bind(i18n))
+    expect(c.consequences[0]).toBe('यसले डेमो वडा A मा १२ फोन (पुस) र २ SMS प्रापक (३ SMS भाग) लाई पठाउनेछ।')
   })
 })
 

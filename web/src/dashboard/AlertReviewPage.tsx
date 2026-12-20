@@ -1,4 +1,4 @@
-import { ArrowLeft, Ban, CircleCheck, ExternalLink, Megaphone, Pencil, Radar, Send, Smartphone } from 'lucide-react'
+import { ArrowLeft, Ban, CircleCheck, ExternalLink, Megaphone, MessageSquareText, Pencil, Radar, Send, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import type * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -366,6 +366,7 @@ function Deliveries({ review }: { review: AlertReview }) {
   const { language } = useLanguage()
   const n = (value: number) => formatNumber(value, language)
   const { total } = review.target_devices
+  const sms = review.target_sms
   const sentAnything = (['PUSH', 'SMS'] as const).some((c) => Object.values(review.deliveries[c]).some((v) => v > 0))
 
   return (
@@ -384,6 +385,40 @@ function Deliveries({ review }: { review: AlertReview }) {
           )}
         </span>
       </p>
+      <div className="flex items-start gap-2 text-sm" data-testid="sms-reach">
+        <MessageSquareText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="flex flex-col gap-1">
+          <span>
+            {sms.total > 0
+              ? t('dashboard.review.smsReach', {
+                  count: sms.total,
+                  n: n(sms.total),
+                  parts: t('dashboard.confirm.smsParts', { count: sms.parts, n: n(sms.parts) }),
+                })
+              : t('dashboard.review.smsReachNone')}
+            {sms.test_only && <span className="block font-semibold">{t('dashboard.review.smsTestOnly')}</span>}
+            {sms.by_ward.length > 1 && (
+              <span className="block text-muted-foreground">
+                {sms.by_ward.map((w) => `${localized(w, 'name', language)}: ${n(w.recipients)}`).join(' · ')}
+              </span>
+            )}
+          </span>
+          <details className="text-muted-foreground">
+            <summary className="cursor-pointer font-semibold text-foreground">{t('dashboard.review.smsPreview')}</summary>
+            <ul className="mt-2 flex flex-col gap-2">
+              {sms.preview.map((p) => (
+                <li key={p.language} className="rounded-md bg-muted p-2">
+                  <span className="block text-xs font-semibold">
+                    {t(`dashboard.sms.languages.${p.language}`)} ·{' '}
+                    {t('dashboard.confirm.smsParts', { count: p.parts, n: n(p.parts) })} · {p.encoding}
+                  </span>
+                  <span lang={p.language} className="text-foreground">{p.text}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      </div>
       {sentAnything ? (
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border text-muted-foreground">

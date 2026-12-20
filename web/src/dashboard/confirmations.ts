@@ -1,6 +1,7 @@
 /**
  * What each confirmation dialog says before Approve, Publish or Cancel: the consequence in
- * plain words, e.g. "This will send a push notification to 3 devices in Demo Ward A."
+ * plain words, e.g. "This will reach 3 phones (push) and 2 SMS recipients (3 SMS parts) in
+ * Demo Ward A."
  * Pure functions (t is passed in), so the wording rules are unit tested.
  */
 import type { TFunction } from 'i18next'
@@ -46,12 +47,25 @@ export function confirmationFor(action: StatusAction, review: AlertReview, langu
 
   if (action === 'publish') {
     const devices = review.target_devices.total
+    const sms = review.target_sms
+    const n = (value: number) => formatNumber(value, language)
+    const reach =
+      devices > 0 || sms.total > 0
+        ? t('dashboard.confirm.publishReach', {
+            wards,
+            push: t('dashboard.confirm.phonesPush', { count: devices, n: n(devices) }),
+            sms: t('dashboard.confirm.smsRecipients', {
+              count: sms.total,
+              n: n(sms.total),
+              parts: t('dashboard.confirm.smsParts', { count: sms.parts, n: n(sms.parts) }),
+            }),
+          })
+        : t('dashboard.confirm.publishNobody', { wards })
     return {
       title: t('dashboard.confirm.publishTitle'),
       consequences: [
-        devices > 0
-          ? t('dashboard.confirm.publishPush', { count: devices, n: formatNumber(devices, language), wards })
-          : t('dashboard.confirm.publishNoDevices', { wards }),
+        reach,
+        ...(simulated && sms.test_only ? [t('dashboard.confirm.publishSmsTestOnly')] : []),
         t('dashboard.confirm.publishPublic', { time: formatDateTime(alert.expires_at, language) }),
         simulated ? t('dashboard.confirm.publishSimulated') : t('dashboard.confirm.publishReal'),
       ],
