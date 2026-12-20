@@ -22,8 +22,10 @@ SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
 WEB_REFRESH_COOKIE_SECURE = False
 
-# Nginx is the one proxy in front of Django. It adds the visitor's address to
-# X-Forwarded-For, so the rate limits count each phone separately (see base.py).
+# Nginx is the one proxy in front of Django; it adds the address it sees to X-Forwarded-For
+# (see base.py). Note: with Docker Desktop on Windows, nginx sees every phone as Docker's own
+# gateway address (e.g. 172.18.0.1), so the per-IP rate limits (e.g. 30 logins per minute)
+# are shared by all demo phones. The per-phone-number and per-account limits still work.
 REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": 1}
 
 # With DEBUG off, Django's default logging would hide server errors. Write them (and

@@ -24,7 +24,7 @@ own hotspot. A real deployment uses HTTPS (`config/settings/prod.py`) and the st
 |---|---|
 | `scripts/demo-start.ps1` | Finds the laptop's Wi-Fi/hotspot address, writes `.env.demo`, builds the website, starts the `demo` profile, checks `/api/health/`, prints the addresses and a QR code (also saved as `demo-out/server-qr.png`) |
 | `scripts/demo-stop.ps1` | Stops nginx and gunicorn (port 80 closes). Development services keep running, no data is deleted |
-| `scripts/demo-firewall.ps1` | Once, as administrator: allows inbound port 80 on **Private** networks only, from the local subnet only. `-Remove` deletes the rule |
+| `scripts/demo-firewall.ps1` | Once, as administrator: allows inbound port 80 on **Private** networks only, from the local subnet only. `-MobileHotspot` adds a second rule for Windows Mobile Hotspot only (section 6.2). `-Remove` deletes both rules |
 | `docker-compose.yml` (profile `demo`) | `demo-backend` (gunicorn, `config.settings.demo`) and `demo-web` (nginx on port 80) |
 | `deploy/nginx-demo.conf` | The nginx rules shown in the diagram above |
 | `backend/config/settings/demo.py` | DEBUG off, hosts and origins from `.env.demo`, cookies work over HTTP, nginx trusted as the one proxy, errors logged to the console |
@@ -100,14 +100,14 @@ Afterwards, `flutter run` installs the development app again (uninstall the demo
 
 ### 1.4 Try the whole thing once at home
 
-Do sections 2-4 once before the day, including the hotspot fallback (section 6). The
-hotspot path could not be tested when this runbook was written.
+Do sections 2-4 once before the day, including both hotspot fallbacks (section 6), on the
+laptop you will use. Both were tested on 20 Dec 2026 (results in section 6).
 
 ---
 
 ## 2. On the day: start
 
-1. Laptop on the Wi-Fi (or hotspot, section 6), Docker Desktop running.
+1. Laptop on the Wi-Fi (or a hotspot, section 6), Docker Desktop running.
 2. Start:
    ```powershell
    cd D:\cb-dews-nepal
@@ -202,8 +202,9 @@ It runs through nginx and gunicorn on the hidden TEST wards and cleans up after 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\demo-stop.ps1
    ```
-4. Optional: delete the firewall rule (administrator:
-   `scripts\demo-firewall.ps1 -Remove`) and set the Wi-Fi back to **Public**.
+4. Optional: delete both firewall rules (administrator:
+   `scripts\demo-firewall.ps1 -Remove`) and set the Wi-Fi back to **Public**. Turn off Mobile
+   Hotspot or the phone's hotspot.
 5. On your own phone, uninstall the LAN demo app before using `flutter run` again.
 
 ## 6. Fallback: the Wi-Fi blocks phone-to-laptop traffic
@@ -212,22 +213,72 @@ Many campus, hotel and guest Wi-Fi networks use **client isolation**: every devi
 the internet, but not other devices. Symptom: the website opens **on the laptop**, but phones
 get *"Cannot reach the server"* even though the network is Private and the firewall rule exists.
 
-Use the laptop's own hotspot, so the phones connect to the laptop directly:
+Then use a hotspot, so there is no venue Wi-Fi between the phones and the laptop. Two ways,
+both tested on 20 Dec 2026 with the LAN demo app on a Poco X3 Pro (Android):
 
-1. Settings → Network & internet → **Mobile hotspot** → share the laptop's Wi-Fi (or Ethernet)
-   connection → turn it **On**. Note the hotspot's name and password.
-2. Connect the phones to that hotspot.
-3. Make the hotspot network Private if Windows lists it as Public (administrator):
+| | 6.1 Laptop joins the **phone's** hotspot | 6.2 Phones join the **laptop's** Windows Mobile Hotspot |
+|---|---|---|
+| Internet for push | phone's mobile data (laptop gets it through the phone) | laptop's Wi-Fi/Ethernet, shared with the phones |
+| Laptop address | given by the phone, e.g. `10.14.151.186` (changes) | always `192.168.137.1` |
+| Firewall | normal rule (1.1) + network set to **Private** | extra rule: `demo-firewall.ps1 -MobileHotspot` |
+| Other phones | join the phone's hotspot | join the laptop's hotspot |
+| Tested | app, phone browser, **push** | app (all screens), website from the laptop |
+
+Push in 6.2 was not tested yet: it should work, because the phones get internet through the
+laptop, but try one push (section 4) before the day.
+
+### 6.1 Laptop on the phone's hotspot (recommended: simplest, push tested)
+
+1. On the phone: Settings → Connection & sharing → **Portable hotspot** → On (this uses the
+   phone's mobile data; push needs it).
+2. Connect the laptop's Wi-Fi to the phone's hotspot.
+3. Make that network **Private** on the laptop: Settings → Network & internet → Wi-Fi →
+   *(hotspot name)* properties → Network profile type → **Private**. Windows remembers this
+   for that hotspot name. The normal firewall rule (1.1) then covers it; nothing else to add.
+4. Run `scripts\demo-start.ps1`. It picks the Wi-Fi address the phone gave the laptop
+   (tested: `10.14.151.186`; a 10.x, 172.16-31.x or 192.168.x address, all accepted by the
+   LAN demo app) and prints a **new QR code**.
+5. In the app: Settings → Advanced → Scan QR code → **Use this address**. The phone that
+   shares the hotspot can use the app too; other phones join its hotspot first.
+
+Tested result: the app connected, the wards and all screens loaded, the phone's Chrome opened
+`http://10.14.151.186/map`, and a SIMULATED alert published from the dashboard arrived as a
+push notification on the phone (FCM through the phone's mobile data).
+
+### 6.2 Phones on the laptop's Windows Mobile Hotspot
+
+Windows gives the hotspot adapter (*Local Area Connection\* &lt;n&gt;*, a "Wi-Fi Direct Virtual
+Adapter") **no network profile**: it is not listed by `Get-NetConnectionProfile` and cannot be
+made Private. Windows Firewall treats it as **Public**, so the normal rule does not apply.
+Tested: without an extra rule the app said *"Cannot reach the server"* and nothing reached
+nginx.
+
+1. Once, in PowerShell **as administrator** in the project folder:
    ```powershell
-   Get-NetConnectionProfile          # the hotspot is usually "Local Area Connection* <n>"
-   Set-NetConnectionProfile -InterfaceAlias "Local Area Connection* <n>" -NetworkCategory Private
+   powershell -ExecutionPolicy Bypass -File scripts\demo-firewall.ps1 -MobileHotspot
    ```
-4. Run `scripts\demo-start.ps1` again. It notices the hotspot and uses **192.168.137.1**
-   (Windows' fixed hotspot address). Scan the new QR code in the app.
+   This adds one rule, **"CB-DEWS demo (HTTP port 80, Windows Mobile Hotspot only)"**. It
+   allows inbound TCP port 80 only when all of these hold:
+   - the connection arrives on a Wi-Fi Direct virtual adapter (the hotspot's adapters);
+   - it is sent to the laptop's hotspot address `192.168.137.1`;
+   - it comes from a device on the hotspot (`192.168.137.0/24`).
 
-Push notifications still need the internet. With the hotspot sharing the laptop's internet
-connection, the phones get it through the laptop. Without any internet, everything except
-push works: phones see new alerts when they open or refresh the app.
+   It is allowed on every profile (the hotspot counts as Public), but a café or campus Public
+   Wi-Fi uses the normal Wi-Fi adapter and other addresses, so it stays blocked there.
+2. Laptop: Settings → Network & internet → **Mobile hotspot** → Share my internet connection
+   from: **Wi-Fi** (or Ethernet) → **On**. The page shows the hotspot's name and password.
+3. Connect the phones to that hotspot.
+4. Run `scripts\demo-start.ps1`. It notices the hotspot and uses **`192.168.137.1`**. It
+   warns if the hotspot rule from step 1 is missing. Scan the new QR code in the app →
+   **Use this address**.
+
+Tested result: before step 1, "Cannot reach the server"; after it, the app connected, the
+wards, alerts and safety content loaded and the phone registered for push. Django accepts
+both the hotspot and the Wi-Fi address at once (`.env.demo`), so phones on the venue Wi-Fi
+and on the hotspot can be used together if the Wi-Fi allows it.
+
+Without any internet (no Wi-Fi, no mobile data), everything except push works: phones see
+new alerts when they open or refresh the app.
 
 ## 7. Troubleshooting
 
@@ -240,6 +291,8 @@ push works: phones see new alerts when they open or refresh the app.
 | Warning: *worker/beat is not running* or *Last weather download … late* | Internet working? `docker compose logs worker beat`. The demo shares the one beat with development (never start a second one: every job would run twice) |
 | *No healthy answer from …/api/health/* | `docker compose logs demo-backend demo-web` |
 | Website works on the laptop, not on phones | Same Wi-Fi? Network Private? Firewall rule? Otherwise client isolation: section 6 |
+| Phones on the laptop's Mobile Hotspot cannot connect | The hotspot rule: `demo-firewall.ps1 -MobileHotspot` (6.2). The hotspot cannot be made Private |
+| Did the phone's request reach the laptop? | `docker compose logs --since 5m demo-web`: the app's requests show `Dart/...`, a phone browser `Linux; Android`. (Docker Desktop shows every phone as `172.18.0.1`, not its own address) |
 | App: *only http:// to a local network address* | The LAN demo app accepts `http://` only for 192.168.x.x, 10.x.x.x and 172.16-31.x.x |
 | App: *This app only uses https:// addresses* | This is the standard app, not the LAN demo build (no yellow label in Settings). Install the LAN demo APK |
 | No push on the phone | Internet on both? Notifications allowed? Ward chosen and saved? The publish dialog's push count; the alert page in the dashboard lists each delivery |

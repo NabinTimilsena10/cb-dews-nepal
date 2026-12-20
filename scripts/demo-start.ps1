@@ -33,6 +33,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $hotspotIp = '192.168.137.1' # Windows Mobile Hotspot always gives the laptop this address
 $firewallRule = 'CB-DEWS demo (HTTP port 80, private networks only)'
+$hotspotRule = 'CB-DEWS demo (HTTP port 80, Windows Mobile Hotspot only)'
 
 function Test-PrivateIPv4([string]$address) {
     # Only addresses of private local networks (RFC 1918), never a public internet address.
@@ -94,12 +95,19 @@ try {
     Write-Host 'Wrote .env.demo'
 
     # Warnings that stop phones from connecting (the script continues; see the runbook).
+    if ($chosen -eq $hotspotIp) {
+        # The hotspot adapter has no network profile (it cannot be made Private) and Windows
+        # treats it as Public, so it needs its own narrow rule (tested).
+        if (-not (Get-NetFirewallRule -DisplayName $hotspotRule -ErrorAction SilentlyContinue)) {
+            Write-Warning 'The Mobile Hotspot firewall rule is missing, so phones on the hotspot cannot connect. Once, as administrator: scripts\demo-firewall.ps1 -MobileHotspot'
+        }
+    }
     $iface = (Get-NetIPAddress -IPAddress $chosen -ErrorAction SilentlyContinue).InterfaceAlias
     $netProfile = if ($iface) { Get-NetConnectionProfile -InterfaceAlias $iface -ErrorAction SilentlyContinue }
     if ($netProfile -and $netProfile.NetworkCategory -ne 'Private') {
         Write-Warning "Windows treats the network '$($netProfile.Name)' ($iface) as $($netProfile.NetworkCategory). The firewall rule only opens port 80 on PRIVATE networks, so phones cannot connect. See docs\demo-runbook.md, 'Make the network Private'."
     }
-    if (-not (Get-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue)) {
+    if ($chosen -ne $hotspotIp -and -not (Get-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue)) {
         Write-Warning 'The firewall rule is missing. Once, as administrator: scripts\demo-firewall.ps1'
     }
 
