@@ -4,14 +4,17 @@ import '../../core/errors.dart';
 import '../offline/offline_content.dart';
 import 'safety_strings.dart';
 
-/// The line at the top of the Safety, Contacts and Centres screens that says how fresh the
-/// content is: "Saved on (date)", or, with no connection, "No connection. Showing the copy
+/// The line at the top of the Safety, Contacts and Centres screens (and in the risk card)
+/// that says how fresh the content is: "Saved on (date)", or, with no connection, "No connection. Showing the copy
 /// saved on (date)." Amber when the user should know the content may be out of date.
 class SavedStatus extends StatelessWidget {
-  const SavedStatus({super.key, required this.content, required this.strings});
+  const SavedStatus({super.key, required this.content, required this.strings, this.keyPrefix = 'offline'});
 
-  final OfflineContent content;
+  final SavedCopy content;
   final SafetyStrings strings;
+
+  /// Start of the test keys, e.g. 'offline' -> Key('offline.status').
+  final String keyPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +33,7 @@ class SavedStatus extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Container(
-        key: const Key('offline.status'),
+        key: Key('$keyPrefix.status'),
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         color: warn ? Colors.amber.shade100 : colors.surfaceContainerHighest,
@@ -45,7 +48,7 @@ class SavedStatus extends StatelessWidget {
             Expanded(
               child: Text(
                 text,
-                key: const Key('offline.statusText'),
+                key: Key('$keyPrefix.statusText'),
                 style: TextStyle(color: warn ? Colors.brown.shade900 : colors.onSurfaceVariant),
               ),
             ),
@@ -53,7 +56,7 @@ class SavedStatus extends StatelessWidget {
               const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
             else if (warn)
               IconButton(
-                key: const Key('offline.retry'),
+                key: Key('$keyPrefix.retry'),
                 tooltip: strings.updating,
                 icon: const Icon(Icons.refresh),
                 onPressed: content.refresh,

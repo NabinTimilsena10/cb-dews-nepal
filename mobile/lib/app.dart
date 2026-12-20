@@ -18,6 +18,7 @@ import 'features/reports/my_reports_screen.dart';
 import 'features/reports/report_strings.dart';
 import 'features/reports/report_wizard_screen.dart';
 import 'features/reports/reporting_services.dart';
+import 'features/risk/current_risk.dart';
 import 'features/safety/centres_screen.dart';
 import 'features/safety/contacts_screen.dart';
 import 'features/safety/guidelines_screen.dart';
@@ -47,6 +48,7 @@ class CbDewsApp extends StatefulWidget {
     this.phone,
     this.location,
     this.server,
+    this.risk,
     this.showMaps = true,
   });
 
@@ -71,6 +73,9 @@ class CbDewsApp extends StatefulWidget {
 
   /// The server address setting (Settings > Advanced). Null hides it (e.g. in tests).
   final ServerSettings? server;
+
+  /// The current risk levels for the card at the top of the Alerts tab. Null: no card.
+  final CurrentRisk? risk;
 
   /// False in widget tests (maps load tiles from the internet).
   final bool showMaps;
@@ -191,6 +196,7 @@ class _CbDewsAppState extends State<CbDewsApp> {
         onLanguageChanged: (l) => _save(settings.copyWith(language: l)),
         onOpenSettings: _openSettings,
         leading: leading,
+        risk: widget.risk,
         floatingActionButton: widget.reporting == null
             ? null
             : FloatingActionButton.extended(
@@ -497,7 +503,7 @@ class _CbDewsAppState extends State<CbDewsApp> {
     await widget.settingsStore.clearLastRegistration(); // the new server has not seen this phone yet
     await widget.push?.resync();
     widget.content?.refresh();
-    _refreshAlerts.request();
+    _refreshAlerts.request(); // also reloads the risk card
     _refreshReports.request();
     await _checkSavedWards();
   }

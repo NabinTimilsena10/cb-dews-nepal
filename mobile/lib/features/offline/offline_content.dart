@@ -24,13 +24,29 @@ enum ContentOrigin {
   fresh,
 }
 
+/// Something kept on the phone for use without a connection, as far as the "Saved on ..."
+/// line (SavedStatus) needs to know: the offline bundle, and the current risk levels.
+abstract interface class SavedCopy implements Listenable {
+  ContentOrigin get origin;
+
+  /// When the shown copy was downloaded and saved on this phone.
+  DateTime? get savedAt;
+
+  /// Why the last download failed, or null if it worked.
+  AppException? get lastError;
+  bool get refreshing;
+
+  /// Download again.
+  Future<void> refresh();
+}
+
 /// The offline bundle for the Safety, Contacts and Centres screens and the SOS button.
 ///
 /// On [start]: show the copy saved on the phone straight away (or the built-in emergency
 /// numbers if there is none), then download a new copy in the background. [refresh]
 /// downloads again (pull to refresh, app back in the foreground). A failed download never
 /// removes what is on screen: the screens then say "No connection, saved on (date)".
-class OfflineContent extends ChangeNotifier {
+class OfflineContent extends ChangeNotifier implements SavedCopy {
   OfflineContent({
     required this._api,
     required this._store,
@@ -58,11 +74,15 @@ class OfflineContent extends ChangeNotifier {
   OfflineBundle? get bundle => _bundle;
 
   /// When the shown copy was downloaded and saved on this phone (null for built-in data).
+  @override
   DateTime? get savedAt => _savedAt;
+  @override
   ContentOrigin get origin => _origin;
 
   /// Why the last download failed, or null if it worked (or none was tried yet).
+  @override
   AppException? get lastError => _lastError;
+  @override
   bool get refreshing => _refreshing;
 
   List<EmergencyContact> get contacts => _bundle?.contacts ?? const [];
@@ -86,6 +106,7 @@ class OfflineContent extends ChangeNotifier {
   }
 
   /// Download the bundle and save it. Several calls at once share one download.
+  @override
   Future<void> refresh() => _singleFlight.run('bundle', _download);
 
   Future<void> _download() async {

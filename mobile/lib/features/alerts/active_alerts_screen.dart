@@ -5,6 +5,8 @@ import '../../core/errors.dart';
 import '../../core/language.dart';
 import '../../core/language_toggle.dart';
 import '../../core/single_flight.dart';
+import '../risk/current_risk.dart';
+import '../risk/risk_card.dart';
 import 'alerts_repository.dart';
 import 'widgets/alert_card.dart';
 
@@ -13,10 +15,11 @@ class RefreshSignal extends ChangeNotifier {
   void request() => notifyListeners();
 }
 
-/// Lists alerts in effect now, for the user's wards or for all wards.
+/// Lists alerts in effect now, for the user's wards or for all wards, under the card with
+/// the current risk level in the user's wards ([risk]).
 /// States: loading -> list / empty / error.
 ///
-/// The list reloads when: pulled down, the app comes back to the foreground,
+/// The list (and the risk card) reloads when: pulled down, the app comes back to the foreground,
 /// [refreshSignal] fires, or the wards/filter change. Triggers that happen at the
 /// same time share one request (see SingleFlight).
 class ActiveAlertsScreen extends StatefulWidget {
@@ -31,6 +34,7 @@ class ActiveAlertsScreen extends StatefulWidget {
     this.floatingActionButton,
     this.extraActions = const [],
     this.leading,
+    this.risk,
   });
 
   final AlertsRepository repository;
@@ -54,6 +58,9 @@ class ActiveAlertsScreen extends StatefulWidget {
 
   /// Shown at the left of the app bar, e.g. the SOS button.
   final Widget? leading;
+
+  /// The current risk levels, shown in a card at the top. No card if null.
+  final CurrentRisk? risk;
 
   @override
   State<ActiveAlertsScreen> createState() => _ActiveAlertsScreenState();
@@ -98,10 +105,13 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
     super.dispose();
   }
 
-  /// Reload the list. If a reload of the same list is already running, wait for that one.
+  /// Reload the list and the risk card. If a reload is already running, wait for that one.
   Future<void> _refresh() {
     final scope = _scope;
-    return _singleFlight.run(scope, () => _load(scope));
+    return Future.wait([
+      _singleFlight.run(scope, () => _load(scope)),
+      if (widget.risk != null) widget.risk!.refresh(), // a failure is shown in the card itself
+    ]);
   }
 
   /// Switch to a different list: show the spinner (not the old list) and load it.
@@ -168,38 +178,19 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
         ],
       ),
       floatingActionButton: widget.floatingActionButton,
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<bool>(
-                segments: [
-                  ButtonSegment(value: false, label: Text(strings.myWards), icon: const Icon(Icons.home_outlined)),
-                  ButtonSegment(value: true, label: Text(strings.allWards), icon: const Icon(Icons.map_outlined)),
-                ],
-                selected: {_showAll},
-                onSelectionChanged: (selection) => _setShowAll(selection.first),
-              ),
-            ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(onRefresh: _refresh, child: _buildList(strings)),
-          ),
-        ],
-      ),
+      body: RefreshIndicator(onRefresh: _refresh, child: _buildList(strings)),
     );
   }
 
   /// Always a scrollable list, so pull-to-refresh also works on the empty and error states.
+  /// From the top: the risk card, the My wards / All wards switch, the alerts.
   Widget _buildList(AppStrings strings) {
     final data = _data;
     final List<Widget> children;
 
-    if (data == null && _error != null) {
+    if (_loading) {
+      children = [const Padding(padding: EdgeInsets.symmetric(vertical: 48), child: Center(child: CircularProgressIndicator()))];
+    } else if (data == null && _error != null) {
       children = [_ErrorState(message: strings.errorMessage(_error!), strings: strings, onRetry: _retry)];
     } else if (data == null || data.alerts.isEmpty) {
       children = [
@@ -222,6 +213,16 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(12),
       children: [
+        if (widget.risk != null) RiskCard(risk: widget.risk!, language: widget.language, wardIds: widget.wardIds),
+        SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(value: false, label: Text(strings.myWards), icon: const Icon(Icons.home_outlined)),
+            ButtonSegment(value: true, label: Text(strings.allWards), icon: const Icon(Icons.map_outlined)),
+          ],
+          selected: {_showAll},
+          onSelectionChanged: (selection) => _setShowAll(selection.first),
+        ),
+        const SizedBox(height: 12),
         ...children,
         const SizedBox(height: 8),
         Text(

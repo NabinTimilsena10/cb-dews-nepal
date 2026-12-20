@@ -22,6 +22,8 @@ import 'features/reports/outbox_sender.dart';
 import 'features/reports/photo_processor.dart';
 import 'features/reports/reporting_services.dart';
 import 'features/reports/reports_repository.dart';
+import 'features/risk/current_risk.dart';
+import 'features/risk/risk_store.dart';
 import 'features/settings/server_settings.dart';
 import 'features/settings/settings_store.dart';
 
@@ -90,6 +92,10 @@ Future<Widget> buildApp({
   final content = OfflineContent(api: api, store: await OfflineStore.open());
   unawaited(content.start());
 
+  // The current risk level for the card on the Alerts tab: saved copy first, then download.
+  final risk = CurrentRisk(api: api, store: await RiskStore.open());
+  unawaited(risk.start());
+
   unawaited(sender.start()); // send reports left in the outbox, then keep retrying
   return CbDewsApp(
     alertsRepository: AlertsRepository(api),
@@ -100,6 +106,7 @@ Future<Widget> buildApp({
     phone: phone,
     location: reporting.location,
     server: server,
+    risk: risk,
   );
 }
 
