@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CB-DEWS Nepal – UAT facilitator script</title>
+<link rel="stylesheet" href="print.css">
+</head>
+<body>
+
+<h1>Facilitator script – user acceptance testing</h1>
+<p class="sub">CB-DEWS Nepal prototype · 8 citizen tasks · 3 officer tasks · about 30–40 minutes per participant. Facilitator's copy: do not give it to participants.</p>
+
+<h2>1. Rules for the facilitator</h2>
+<ul>
+  <li><b>Test the system, not the person.</b> Never say "wrong". Say "Thank you, that is useful".</li>
+  <li>Read each task exactly as written (English or Nepali, the participant's choice). Do not show where to tap unless you are giving a hint.</li>
+  <li>Start the stopwatch when you finish reading the task. Stop it when the success condition is met, or when the participant gives up or reaches the time limit.</li>
+  <li>If they are silent, use only neutral prompts: "What are you thinking?" / <span lang="ne">"अहिले के सोच्दै हुनुहुन्छ?"</span>, "What would you do next?" / <span lang="ne">"अब के गर्नुहुन्छ?"</span></li>
+  <li><b>Hints</b>, only after about 1 minute with no progress or when they ask, in this order: (1) "Where do you think you would find it?" (2) point to the right screen area or tab; (3) show it. Any hint means the result is <b>With help</b>.</li>
+  <li><b>Results:</b> <b>Alone</b> = success with no hint. <b>With help</b> = success after any hint. <b>Failed</b> = gave up, reached the time limit, or finished with a wrong answer (for example a wrong risk level).</li>
+  <li>Write short quotes in the participant's words. Do not write any name on the observation sheet, only the participant code.</li>
+  <li>Stop at once if the participant wants to stop. Do not ask why.</li>
+</ul>
+
+<h2>2. Once, before the testing day</h2>
+<table>
+  <tr><th style="width:6%">✓</th><th>Item</th></tr>
+  <tr><td class="cb">☐</td><td>Print: information sheet and consent form (2 pages, one set per participant), this script, observation sheets (citizen and officer pages), the officer task card (section 7).</td></tr>
+  <tr><td class="cb">☐</td><td>Google Form made from <span class="mono">sus-questionnaire.md</span> (test it once and delete the test answer).</td></tr>
+  <tr><td class="cb">☐</td><td>Test phone: CB-DEWS app (lanDemo build) installed, notifications allowed, server address set to the laptop (Settings → Advanced → Server address, scan the QR code from <span class="mono">demo-start</span>). A charger is available.</td></tr>
+  <tr><td class="cb">☐</td><td>Laptop: <span class="mono">scripts\demo-start.ps1</span> runs and shows the server address. Write it here: <span class="line long"></span></td></tr>
+  <tr><td class="cb">☐</td><td>Stopwatch (a second phone or a watch). Pens. A table or wall that can be photographed (task C6).</td></tr>
+</table>
+
+<h2>3. Before EVERY session (about 10 minutes)</h2>
+<ol>
+  <li>On the laptop: <span class="mono">docker compose exec backend python manage.py uat_setup</span><br>
+    It cancels what the previous session used and prepares a fresh scenario in Pokhara-9 (all SIMULATED): an <b>approved flood alert ready to publish</b>, a SIMULATED <b>automatic draft</b> (landslide), a <b>demo citizen report</b> to verify and the <b>[DEMO] UAT practice shelter</b>. The first run prints the passwords of the officer account (9800000090) and of the participant accounts (9800000101 = P01, 9800000102 = P02, …). Write them on this page only:<br>
+    Officer password: <span class="line"></span> &nbsp; Participant password: <span class="line"></span><br>
+    The demo HIGH risk lasts only 1–2 hours (the command prints until when). Run it again before each session.</li>
+  <li>Laptop browser: log in to the dashboard (<span class="mono">http://&lt;laptop address&gt;/dashboard</span>) as the <b>UAT Officer</b> (9800000090). Never use your personal account in a session.</li>
+  <li><b>Citizen session</b>, test phone:
+    <ul>
+      <li>Account menu (person icon) → Log out the previous participant, then Log in as this participant's account (P01 = 9800000101, …).</li>
+      <li>Ask the participant which language they prefer to read. Settings (gear icon): choose the <b>other</b> language and only the ward <b>Pokhara-11</b>, then Save. (Task C1 changes this back.)</li>
+      <li>Open the <b>Safety</b> tab once while online and check that it says "Saved on …" (needed for task C8 without internet).</li>
+      <li>Browser: open the CB-DEWS website (<span class="mono">http://&lt;laptop address&gt;/</span>) and leave it on the home page (task C2).</li>
+      <li>Airplane mode OFF. Volume on. Go back to the app's <b>Alerts</b> screen.</li>
+    </ul></li>
+  <li><b>Officer session</b>: leave the dashboard on the <b>Overview</b> page. Keep the officer task card ready, and open its text in Notepad in case the participant prefers to copy the Nepali text.</li>
+</ol>
+
+<h2>4. Welcome and consent (say this)</h2>
+<div class="say">"Thank you for coming. I am testing a student prototype of a flood and landslide warning system for Pokhara. I want to see how easy it is to use. I am testing the system, not you: if something is hard, that is the system's fault and it helps me. Everything you will see is practice data marked DEMO or SIMULATED, not real warnings. Please do not call any emergency number. You can stop at any time."</div>
+<div class="say" lang="ne">"आउनुभएकोमा धन्यवाद। म पोखराका लागि बाढी र पहिरोको पूर्वसूचना दिने विद्यार्थी प्रोटोटाइपको परीक्षण गर्दैछु। यो प्रयोग गर्न कत्तिको सजिलो छ भनेर हेर्न चाहन्छु। म तपाईंको होइन, प्रणालीको परीक्षण गर्दैछु: केही गाह्रो भयो भने त्यो प्रणालीको कमजोरी हो, र त्यसले मलाई सहयोग गर्छ। तपाईंले देख्ने सबै कुरा DEMO वा SIMULATED लेखिएको अभ्यास तथ्याङ्क हो, वास्तविक चेतावनी होइन। कृपया कुनै आपतकालीन नम्बरमा फोन नगर्नुहोस्। तपाईं जुनसुकै बेला रोक्न सक्नुहुन्छ।"</div>
+<ol>
+  <li>Give the information sheet. Read it aloud if they wish. Answer questions.</li>
+  <li>Consent form: they tick, write their first name and age group, and sign or give a thumbprint. You write the participant code. If someone is under 18 or does not tick every box except the optional quote box, thank them and do not continue.</li>
+  <li>Think aloud: <b>"While you work, please say what you are looking at and thinking, for example 'I am looking for…'"</b> / <span lang="ne">"काम गर्दा के हेर्दै र के सोच्दै हुनुहुन्छ, बोलेर भन्नुहोस्, जस्तै 'म … खोज्दैछु'।"</span></li>
+  <li>Fill in the top of the observation sheet (code, role, age group, language, date).</li>
+</ol>
+
+<h2>5. Citizen tasks (test phone)</h2>
+<table>
+  <tr><th style="width:7%">#</th><th style="width:40%">Say (read exactly)</th><th>You do / success means / notes</th></tr>
+  <tr><td>C1<br><span class="small">3 min</span></td>
+    <td>"Please set the app to the language you prefer and make it give you alerts for ward Pokhara-9."<br>
+    <span class="ne" lang="ne">"कृपया एपलाई तपाईंलाई मन पर्ने भाषामा राख्नुहोस् र पोखरा-९ वडाको चेतावनी आउने गरी मिलाउनुहोस्।"</span></td>
+    <td><b>Start:</b> Alerts screen, other language, ward Pokhara-11.<br>
+    <b>Success:</b> the app shows their chosen language and Pokhara-9 is selected and saved (Settings, gear icon → Language, ward list → Save). Changing the language with the language button on the top bar also counts for the language part.<br>
+    <b>Note:</b> if they leave Pokhara-11 ticked as well, that still counts; write it down.</td></tr>
+  <tr><td>C2<br><span class="small">3 min</span></td>
+    <td>"This is the CB-DEWS website. What is the flood risk in Pokhara-9 right now?"<br>
+    <span class="ne" lang="ne">"यो CB-DEWS को वेबसाइट हो। अहिले पोखरा-९ मा बाढीको जोखिम कति छ?"</span></td>
+    <td><b>You:</b> hand over the phone with the browser on the website's home page (the app itself does not show risk levels).<br>
+    <b>Success:</b> they say <b>High</b> (उच्च). Expected: HIGH, labelled SIMULATED / demo.<br>
+    <b>Note:</b> write down whether they notice on their own that it is SIMULATED (demo).</td></tr>
+  <tr><td>C3<br><span class="small">3 min</span></td>
+    <td>(After the notification arrives) "A message has arrived. Please open it and tell me in your own words what you should do."<br>
+    <span class="ne" lang="ne">"एउटा सन्देश आएको छ। कृपया खोल्नुहोस् र के गर्नुपर्छ, आफ्नै शब्दमा भन्नुहोस्।"</span></td>
+    <td><b>You:</b> switch the phone back to the app. On the laptop: Alerts → "[UAT DEMO - NOT REAL] High flood risk: Pokhara-9" → <b>Publish</b> → confirm. The push usually arrives within 5–30 seconds. Start timing when you finish reading the task.<br>
+    <b>Success:</b> they open the alert (from the notification or the Alerts list) and name at least <b>two</b> of: stay away from rivers, streams and drains; do not cross flowing water; keep documents, medicine and a torch ready; be ready to move to higher ground or the nearest evacuation centre.<br>
+    <b>Note:</b> did they notice the DEMO / SIMULATED label? If there is no notification after 1 minute, say "Please look for it in the app", and write "no push" in the notes (not counted as a hint).</td></tr>
+  <tr><td>C4<br><span class="small">3 min</span></td>
+    <td>"Where is the nearest evacuation centre, and how far is it from here?"<br>
+    <span class="ne" lang="ne">"सबैभन्दा नजिकको सुरक्षित आश्रयस्थल कहाँ छ, र यहाँबाट कति टाढा छ?"</span></td>
+    <td><b>Success:</b> Centres tab, they name the "[DEMO] UAT practice shelter" and say its distance (after "Sort by distance" and allowing location once).<br>
+    <b>Note:</b> the app also says "Pokhara-9: no verified evacuation centres yet", because a demo centre is never counted as verified. This is expected. Do not explain it unless they ask; write down their reaction.</td></tr>
+  <tr><td>C5<br><span class="small">2 min</span></td>
+    <td>"Find the phone number of the disaster hotline. Please do not call it."<br>
+    <span class="ne" lang="ne">"विपद् हेल्पलाइनको फोन नम्बर खोज्नुहोस्। कृपया फोन नगर्नुहोस्।"</span></td>
+    <td><b>Success:</b> Contacts tab, they read out <b>1234</b> (Disaster hotline, district emergency operation centre).<br>
+    <b>Note:</b> if they tap the number, the phone's dialler opens but nothing is called until the green call button. Say "Please go back" before they press it.</td></tr>
+  <tr><td>C6<br><span class="small">5 min</span></td>
+    <td>"Imagine you see water flooding the road. Please report it with a photo. For the photo, take a picture of this table (or wall), not of a person."<br>
+    <span class="ne" lang="ne">"मानौं, तपाईंले सडकमा बाढीको पानी बगेको देख्नुभयो। कृपया फोटोसहित यसको सूचना पठाउनुहोस्। फोटोका लागि मानिसको होइन, यो टेबल (वा भित्ता) को फोटो खिच्नुहोस्।"</span></td>
+    <td><b>Success:</b> "Report a hazard" → hazard chosen → location (GPS allowed) → at least one photo → "Send report", and the app confirms it was sent.<br>
+    <b>Note:</b> the report goes to the server as SIMULATED (test account) with the location of this room; it is deleted by uat_reset. Write down any step where they hesitate.</td></tr>
+  <tr><td>C7<br><span class="small">2 min</span></td>
+    <td>"Can you check what is happening with the report you just sent?"<br>
+    <span class="ne" lang="ne">"भर्खरै पठाएको सूचनाको अवस्था के छ, हेर्न सक्नुहुन्छ?"</span></td>
+    <td><b>Success:</b> account menu (person icon) → My reports, and they say its status: <b>Submitted</b> (पठाइएको), or "Under review" if someone already opened it.</td></tr>
+  <tr><td>C8<br><span class="small">3 min</span></td>
+    <td>"The phone now has no internet. Please find what to do <b>during</b> a flood."<br>
+    <span class="ne" lang="ne">"अब फोनमा इन्टरनेट छैन। बाढी आइरहेको <b>बेला</b> के गर्ने, खोज्नुहोस्।"</span></td>
+    <td><b>You:</b> switch on <b>airplane mode</b> before reading the task.<br>
+    <b>Success:</b> Safety tab → Flood → During, and they read out at least one action, with no internet.<br>
+    <b>After:</b> switch airplane mode OFF.</td></tr>
+</table>
+
+<h2>6. Officer tasks (dashboard on the laptop, logged in as UAT Officer)</h2>
+<table>
+  <tr><th style="width:7%">#</th><th style="width:40%">Say (read exactly)</th><th>Success means / notes</th></tr>
+  <tr><td>O1<br><span class="small">5 min</span></td>
+    <td>"The system has made an automatic draft alert from rainfall data. Please check it and, if you think it is right, send it out to the public."<br>
+    <span class="ne" lang="ne">"प्रणालीले वर्षाको तथ्याङ्कबाट स्वचालित चेतावनीको मस्यौदा बनाएको छ। कृपया जाँच्नुहोस्, र ठीक लाग्यो भने जनतालाई पठाउनुहोस्।"</span></td>
+    <td><b>Success:</b> they open "[SIMULATED] HIGH landslide risk: Pokhara-9", <b>Approve</b> it and then <b>Publish</b> it (status PUBLISHED).<br>
+    <b>Note:</b> write down whether they looked at the source (SIMULATED), the ward, the expiry time and the rainfall reason before publishing. Publishing sends a SIMULATED push to the test phone. Deciding <i>not</i> to publish with a sensible reason is a valid answer: mark it Alone and write the reason.</td></tr>
+  <tr><td>O2<br><span class="small">5 min</span></td>
+    <td>"A citizen has sent a flood report. Please check it, verify it, and send the citizen a short message."<br>
+    <span class="ne" lang="ne">"एक नागरिकले बाढीको सूचना पठाउनुभएको छ। कृपया जाँच्नुहोस्, पुष्टि गर्नुहोस्, र ती नागरिकलाई छोटो सन्देश पठाउनुहोस्।"</span></td>
+    <td><b>Success:</b> Reports → the "[SIMULATED - UAT]" flood report → <b>Start review</b> → <b>Verify</b> with the "Message to the reporter" filled in; status VERIFIED.<br>
+    <b>Note:</b> did they look at the photo and the map? Did they put the message in the staff note by mistake?</td></tr>
+  <tr><td>O3<br><span class="small">10 min</span></td>
+    <td>"Please create a new alert for Pokhara-9 with the details on this card, and save it as a draft. Do not publish it."<br>
+    <span class="ne" lang="ne">"कृपया यो कार्डमा भएको विवरणअनुसार पोखरा-९ का लागि नयाँ चेतावनी बनाउनुहोस् र मस्यौदाका रूपमा सुरक्षित गर्नुहोस्। प्रकाशित नगर्नुहोस्।"</span></td>
+    <td><b>You:</b> give the officer task card (section 7).<br>
+    <b>Success:</b> New draft → a DRAFT is saved with ward Pokhara-9, source <b>Simulated</b>, hazard Heavy rain, severity Moderate, and both English and Nepali text filled in.<br>
+    <b>Note:</b> if they copy the Nepali text from Notepad, write "copied NE" (not a hint). If they leave the source on its default, it is not Simulated: the task counts as Failed. Tell them to change it, so that nothing non-simulated is saved.</td></tr>
+</table>
+
+<h2>7. Officer task card (cut out and give for task O3)</h2>
+<div class="box">
+  <p><b>New alert – practice only / नयाँ चेतावनी – अभ्यासका लागि मात्र</b></p>
+  <table>
+    <tr><th style="width:30%">Ward / वडा</th><td>Pokhara-9 / पोखरा-९</td></tr>
+    <tr><th>Hazard / प्रकोप</th><td>Heavy rain / भारी वर्षा</td></tr>
+    <tr><th>Severity / गम्भीरता</th><td>Moderate / मध्यम</td></tr>
+    <tr><th>Source / स्रोत</th><td><b>Simulated (demo, not real)</b></td></tr>
+    <tr><th>Expires / म्याद</th><td>3 hours from now / अहिलेदेखि ३ घण्टा</td></tr>
+    <tr><th>Title (English)</th><td>[UAT] Heavy rain expected tonight</td></tr>
+    <tr><th>Title (Nepali)</th><td lang="ne">[UAT] आज राति भारी वर्षाको सम्भावना</td></tr>
+    <tr><th>Message (English)</th><td>Practice alert for a user test. Not real.</td></tr>
+    <tr><th>Message (Nepali)</th><td lang="ne">प्रयोगकर्ता परीक्षणका लागि अभ्यास चेतावनी। वास्तविक होइन।</td></tr>
+    <tr><th>What to do (English)</th><td>Stay away from rivers and steep slopes.</td></tr>
+    <tr><th>What to do (Nepali)</th><td lang="ne">नदी र भिरालो ठाउँबाट टाढा रहनुहोस्।</td></tr>
+  </table>
+</div>
+
+<h2>8. Questionnaire and debrief (about 5–10 minutes)</h2>
+<ol>
+  <li>Open the Google Form, type the participant code, role and age group yourself, then give the device to the participant. Offer to read the questions aloud. Say: "Please answer about the whole system you just used. Choose the first answer that comes to mind."<br>
+  <span lang="ne">"भर्खरै प्रयोग गर्नुभएको पूरै प्रणालीबारे उत्तर दिनुहोस्। मनमा पहिले आएको उत्तर छान्नुहोस्।"</span></li>
+  <li>Ask: "Is there anything else you want to tell me about the system?" Write the answer under general notes.</li>
+  <li>Thank them. Remind them that everything they saw was a demo and that the test data will be deleted.</li>
+</ol>
+
+<h2>9. After each session</h2>
+<ul>
+  <li>Phone: airplane mode off, account menu → Log out. Laptop: leave the dashboard logged in as UAT Officer only.</li>
+  <li>Put the consent form in the consent envelope, and the observation sheet in the data folder (kept apart).</li>
+  <li>Next participant: back to section 3 (run uat_setup again).</li>
+</ul>
+
+<h2>10. After the last session</h2>
+<ol>
+  <li><span class="mono">docker compose exec backend python manage.py uat_reset</span> (shows what it would delete), then
+  <span class="mono">docker compose exec backend python manage.py uat_reset --confirm</span>. It deletes the UAT accounts, their reports and photos, the demo alerts and drafts, the SIMULATED rain and risk of Pokhara-9, and the demo centre.</li>
+  <li>On the test phone, check that Settings is back on your own wards and language.</li>
+  <li>Download the Google Form answers (CSV) and fill in <span class="mono">results-template.md</span>.</li>
+</ol>
+
+</body>
+</html>
