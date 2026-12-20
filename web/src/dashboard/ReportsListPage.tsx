@@ -9,9 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { localized, useLanguage } from '@/i18n'
+import { useLanguage } from '@/i18n'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { useWards } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 import { ApiErrorState } from './ApiErrorState'
@@ -21,6 +20,7 @@ import { ReportMap, reportsOffMap } from './ReportMap'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import { TestRunBadge } from './TestRunBadge'
 import type { StaffReport } from './types'
+import { useStaffWards, useWardLabel } from './wards'
 
 const STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'REJECTED', 'DUPLICATE'] as const
 const HAZARDS = ['FLOOD', 'LANDSLIDE', 'HEAVY_RAIN', 'ROAD_BLOCKED', 'OTHER'] as const
@@ -45,7 +45,8 @@ export default function ReportsListPage() {
     until: get('until'),
   }
   const reports = useStaffReports(filters)
-  const wards = useWards()
+  const wards = useStaffWards()
+  const wardLabel = useWardLabel()
 
   function setFilter(key: (typeof FILTER_KEYS)[number], value: string) {
     const next = new URLSearchParams(params)
@@ -85,7 +86,7 @@ export default function ReportsListPage() {
           <Select id="r-ward" value={ward ?? ''} onChange={(e) => setFilter('ward', e.target.value)}>
             <option value="">{t('dashboard.reports.all')}</option>
             {wards.data?.features.map((w) => (
-              <option key={w.id} value={w.id}>{localized(w.properties, 'name', language)}</option>
+              <option key={w.id} value={w.id}>{wardLabel(w)}</option>
             ))}
             <option value={OUTSIDE}>{t('dashboard.reports.outside')}</option>
           </Select>
@@ -139,7 +140,7 @@ export default function ReportsListPage() {
 function OffMapNote({ reports }: { reports: StaffReport[] }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
-  const wards = useWards()
+  const wards = useStaffWards()
   const hidden = reportsOffMap(wards.data?.features ?? [], reports)
   if (hidden === 0) return null
   return <p className="text-sm text-muted-foreground">{t('dashboard.reports.mapHidden', { count: hidden, n: formatNumber(hidden, language) })}</p>

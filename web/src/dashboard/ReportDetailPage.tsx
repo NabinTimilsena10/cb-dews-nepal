@@ -13,7 +13,6 @@ import { describedBy, Field, Input, Textarea } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLanguage } from '@/i18n'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { useWards } from '@/lib/queries'
 
 import { ApiErrorState, useErrorText } from './ApiErrorState'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -25,6 +24,7 @@ import { ReportStatusBadge } from './ReportStatusBadge'
 import { StatusBadge } from './StatusBadge'
 import { TestRunBadge } from './TestRunBadge'
 import type { ReportAction, ReportDetail, ReportStatusAction } from './types'
+import { useStaffWards } from './wards'
 
 /** /dashboard/reports/:id: everything about one citizen report, and the review buttons. */
 export default function ReportDetailPage() {
@@ -272,7 +272,7 @@ function Actions({
 function Location({ detail }: { detail: ReportDetail }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
-  const wards = useWards()
+  const wards = useStaffWards()
   const { report } = detail
   const accuracy = report.location_accuracy_m
 

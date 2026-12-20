@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const DEMO_WARD_A = 1
+/** The API, for checks that the browser pages cannot show (e.g. hidden TEST-ward data). */
+export const API = process.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 export const CITIZEN_PHONE = '9800000098'
 
 /** A value from the root .env (where E2E_STAFF_PHONE and E2E_STAFF_PASSWORD are). Never printed. */

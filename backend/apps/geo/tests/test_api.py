@@ -2,6 +2,7 @@
 import pytest
 from django.contrib.gis.geos import Point
 
+from apps.audit.models import AuditLog
 from apps.geo.models import EvacuationCentre
 
 pytestmark = pytest.mark.django_db
@@ -122,3 +123,41 @@ def test_citizen_cannot_delete_centres(api, login_as, ward_a):
     )
     login_as("CITIZEN")
     assert api.delete(f"/api/evacuation-centres/{centre.id}/").status_code == 403
+
+
+# --- Verified (real) centres ---
+
+def real_centre(**props):
+    return {"type": "Feature", "geometry": NEW_CENTRE["geometry"],
+            "properties": NEW_CENTRE["properties"] | {"data_source": "OFFICIAL"} | props}
+
+
+def test_a_real_centre_needs_who_verified_it_and_when(api, login_as, ward_a):
+    login_as("AUTHORITY")
+
+    response = api.post("/api/evacuation-centres/", real_centre(), format="json")
+
+    assert response.status_code == 400
+    assert set(response.json()) == {"source_name", "verified_on"}
+    assert not EvacuationCentre.objects.exists()
+
+
+def test_a_verified_centre_is_saved_with_its_source_and_logged(api, login_as, ward_a):
+    login_as("AUTHORITY")
+    body = real_centre(source_name="Ward office (test)", verified_on="2026-12-19", source_url="https://example.org/list")
+
+    response = api.post("/api/evacuation-centres/", body, format="json")
+
+    assert response.status_code == 201
+    props = response.json()["properties"]
+    assert (props["source_name"], props["verified_on"], props["ward"]) == ("Ward office (test)", "2026-12-19", ward_a.id)
+    assert AuditLog.objects.filter(action="evacuation_centre.create").count() == 1
+
+
+def test_a_simulated_centre_cannot_become_real_without_a_source(api, login_as, ward_a):
+    login_as("AUTHORITY")
+    centre_id = api.post("/api/evacuation-centres/", NEW_CENTRE, format="json").json()["id"]
+    change = {"type": "Feature", "properties": {"data_source": "OPEN_DATA"}}
+
+    assert api.patch(f"/api/evacuation-centres/{centre_id}/", change, format="json").status_code == 400
+    assert EvacuationCentre.objects.get().data_source == "SIMULATED"

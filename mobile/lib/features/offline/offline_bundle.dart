@@ -125,7 +125,15 @@ class SafetyGuideline {
 
 /// A ward with its boundary, for drawing on the map.
 class MapWard {
-  const MapWard({required this.id, required this.nameEn, required this.nameNe, required this.rings, this.isSimulated = false});
+  const MapWard({
+    required this.id,
+    required this.nameEn,
+    required this.nameNe,
+    required this.rings,
+    this.isSimulated = false,
+    this.sourceName = '',
+    this.licence = '',
+  });
 
   final int id;
   final String nameEn;
@@ -134,6 +142,10 @@ class MapWard {
   /// The outer edge of each part of the ward (holes are not needed to highlight it).
   final List<List<LatLng>> rings;
   final bool isSimulated;
+
+  /// Where the boundary comes from and its licence (attribution), e.g. OpenStreetMap / ODbL.
+  final String sourceName;
+  final String licence;
 
   String name(AppLanguage l) => l == AppLanguage.ne && nameNe.trim().isNotEmpty ? nameNe : nameEn;
 
@@ -147,6 +159,8 @@ class MapWard {
       nameEn: props['name_en'] as String,
       nameNe: (props['name_ne'] as String?) ?? '',
       isSimulated: props['data_source'] == 'SIMULATED',
+      sourceName: (props['source_name'] as String?) ?? '',
+      licence: (props['licence'] as String?) ?? '',
       rings: [
         for (final polygon in polygons)
           [for (final point in (polygon as List).first as List) LatLng(_num(point, 1), _num(point, 0))],
@@ -167,6 +181,8 @@ class EvacuationCentre {
     this.facilities = '',
     this.contactPhone = '',
     this.isSimulated = false,
+    this.sourceName = '',
+    this.verifiedOn,
   });
 
   final int id;
@@ -180,6 +196,10 @@ class EvacuationCentre {
 
   /// Demo data, not a real centre.
   final bool isSimulated;
+
+  /// Who verified the centre and when (every real centre has both).
+  final String sourceName;
+  final DateTime? verifiedOn;
 
   String name(AppLanguage l) => l == AppLanguage.ne && nameNe.trim().isNotEmpty ? nameNe : nameEn;
 
@@ -197,6 +217,8 @@ class EvacuationCentre {
       facilities: (props['facilities'] as String?) ?? '',
       contactPhone: (props['contact_phone'] as String?) ?? '',
       isSimulated: props['data_source'] == 'SIMULATED',
+      sourceName: (props['source_name'] as String?) ?? '',
+      verifiedOn: DateTime.tryParse((props['verified_on'] as String?) ?? ''),
     );
   }
 }

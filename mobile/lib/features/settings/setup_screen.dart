@@ -8,13 +8,16 @@ import 'settings_store.dart';
 
 /// Choose language and wards. Shown on first launch, and later from the settings icon.
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key, required this.repository, required this.onSaved, this.initial});
+  const SetupScreen({super.key, required this.repository, required this.onSaved, this.initial, this.notice});
 
   final AlertsRepository repository;
   final ValueChanged<UserSettings> onSaved;
 
   /// The current settings when opened from the settings icon; null on first launch.
   final UserSettings? initial;
+
+  /// Shown at the top, e.g. "a ward you chose is no longer offered".
+  final String? notice;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -51,6 +54,14 @@ class _SetupScreenState extends State<SetupScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.notice != null) ...[
+            Card(
+              key: const Key('setup.notice'),
+              color: const Color(0xFFFEF3C7),
+              child: Padding(padding: const EdgeInsets.all(12), child: Text(widget.notice!)),
+            ),
+            const SizedBox(height: 16),
+          ],
           Text(strings.chooseLanguage, style: text.titleMedium),
           const SizedBox(height: 8),
           SegmentedButton<AppLanguage>(
@@ -95,6 +106,10 @@ class _SetupScreenState extends State<SetupScreen> {
       ];
     }
     if (wards == null) return const [Center(child: CircularProgressIndicator())];
+    final sources = {
+      for (final w in wards)
+        if (!w.isSimulated && w.sourceName.isNotEmpty) strings.boundarySource(w.sourceName, w.licence),
+    };
     return [
       for (final ward in wards)
         CheckboxListTile(
@@ -105,6 +120,11 @@ class _SetupScreenState extends State<SetupScreen> {
           subtitle: ward.isSimulated
               ? Text(strings.demoWard, style: const TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.bold))
               : null,
+        ),
+      for (final source in sources)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(source, key: const Key('setup.boundarySource'), style: Theme.of(context).textTheme.bodySmall),
         ),
     ];
   }

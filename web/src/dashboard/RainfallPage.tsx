@@ -10,7 +10,6 @@ import { Field, Select } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { localized, useLanguage } from '@/i18n'
 import { formatNumber } from '@/lib/format'
-import { useWards } from '@/lib/queries'
 import type { RiskHazard } from '@/lib/types'
 
 import { ApiErrorState } from './ApiErrorState'
@@ -18,14 +17,16 @@ import { useRainfall } from './queries'
 import { CHART_COLORS, chartColumns, hourLabel, LINE_COLORS, thresholdLines, totals, yMax, type ChartColumns } from './rainfall'
 import { RainfallChart } from './RainfallChart'
 import type { Rainfall } from './types'
+import { useStaffWards, useWardLabel } from './wards'
 
 /** Rainfall per ward: last 72 h + next 24 h, with the hourly threshold lines. (Default export: loaded lazily.) */
 export default function RainfallPage() {
   const { t } = useTranslation()
-  const { language } = useLanguage()
   const [params, setParams] = useSearchParams()
-  const wards = useWards()
-  const pilot = wards.data?.features.filter((w) => w.properties.is_pilot) ?? []
+  const wards = useStaffWards()
+  const wardLabel = useWardLabel()
+  // Real pilot wards first (the list is ordered that way), then the TEST wards.
+  const pilot = wards.data?.features.filter((w) => w.properties.is_pilot || w.properties.is_test) ?? []
   const wardId = Number(params.get('ward')) || (pilot[0] ? Number(pilot[0].id) : undefined)
   const hazard: RiskHazard = params.get('hazard') === 'LANDSLIDE' ? 'LANDSLIDE' : 'FLOOD'
   const rainfall = useRainfall(wardId)
@@ -47,7 +48,7 @@ export default function RainfallPage() {
         <Field id="r-ward" label={t('dashboard.rainfall.ward')}>
           <Select id="r-ward" value={wardId ?? ''} onChange={(e) => choose('ward', e.target.value)}>
             {pilot.map((w) => (
-              <option key={w.id} value={w.id}>{localized(w.properties, 'name', language)}</option>
+              <option key={w.id} value={w.id}>{wardLabel(w)}</option>
             ))}
           </Select>
         </Field>

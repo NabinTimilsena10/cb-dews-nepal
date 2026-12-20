@@ -130,7 +130,16 @@ class SafetyStrings {
   String get mapNeedsInternet => _ne
       ? 'नक्साको पृष्ठभूमिका लागि इन्टरनेट चाहिन्छ। आश्रयस्थल, वडा र सूची इन्टरनेटबिना पनि चल्छन्।'
       : 'Map background needs internet. Centres, wards and the list work offline.';
-  String get noCentres => _ne ? 'अहिलेसम्म कुनै आश्रयस्थल थपिएको छैन।' : 'No evacuation centres have been added yet.';
+  String get noCentres => _ne ? 'अहिलेसम्म पुष्टि गरिएको कुनै आश्रयस्थल छैन।' : 'No verified evacuation centres yet.';
+  String noCentresInWard(String ward) =>
+      _ne ? '$ward: अहिलेसम्म पुष्टि गरिएको आश्रयस्थल छैन।' : '$ward: no verified evacuation centres yet.';
+  String centreVerifiedBy(String source, DateTime? date) {
+    final when = date == null ? '' : ', ${verifiedOn(date)}';
+    return _ne ? 'पुष्टि गर्ने: $source$when' : 'Checked by $source$when';
+  }
+  String boundarySource(String source, String licence) => _ne
+      ? 'वडा सीमा: $source ($licence)। खुला तथ्याङ्क, आधिकारिक नापी सीमा होइन।'
+      : 'Ward boundaries: $source ($licence). Open data, not an official survey boundary.';
   String get demo => _ne ? 'डेमो (वास्तविक होइन)' : 'DEMO (not real)';
 
   static String _two(int v) => v.toString().padLeft(2, '0');

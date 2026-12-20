@@ -14,8 +14,9 @@ export type AlertHazard = RiskHazard | 'HEAVY_RAIN' | 'OTHER'
 export type ReportHazard = AlertHazard | 'ROAD_BLOCKED'
 /** Where an alert came from (decision D4). Always shown. */
 export type SourceType = 'OFFICIAL' | 'ADMIN' | 'AUTO_THRESHOLD' | 'COMMUNITY' | 'SIMULATED'
-/** Where data came from. SIMULATED = demo data, never real. */
-export type DataSource = 'OFFICIAL' | 'MODELLED' | 'COMMUNITY' | 'SIMULATED'
+/** Where data came from. SIMULATED = demo data, never real. OPEN_DATA = published openly by
+ * others (e.g. OpenStreetMap ward boundaries), not by an authority. */
+export type DataSource = 'OFFICIAL' | 'OPEN_DATA' | 'MODELLED' | 'COMMUNITY' | 'SIMULATED'
 
 export interface Trigger {
   rule: string
@@ -75,7 +76,13 @@ export interface WardProperties {
   ward_number: number
   municipality: string
   is_pilot: boolean
+  /** A made-up TEST ward: only sent with ?include_test=true (dashboard). Never shown publicly. */
+  is_test: boolean
   data_source: DataSource
+  /** Where the boundary comes from, and the attribution its licence asks for. */
+  source_name: string
+  source_url: string
+  licence: string
 }
 export type WardFeature = Feature<MultiPolygon, WardProperties> & { id: number }
 export type WardCollection = FeatureCollection<MultiPolygon, WardProperties> & { features: WardFeature[] }
@@ -89,6 +96,10 @@ export interface CentreProperties {
   contact_phone: string
   is_active: boolean
   data_source: DataSource
+  /** Who verified the centre and when (required unless SIMULATED). */
+  source_name: string
+  source_url: string
+  verified_on: string | null
 }
 export type CentreFeature = Feature<Point, CentreProperties> & { id: number }
 export type CentreCollection = FeatureCollection<Point, CentreProperties> & { features: CentreFeature[] }

@@ -1,6 +1,6 @@
 {
   "type": "FeatureCollection",
-  "_notice": "SIMULATED DEMO DATA. These two rectangles are NOT real ward boundaries of Pokhara Metropolitan City. Ward numbers 901 and 902 do not exist (Pokhara has wards 1-33). Use only for development and testing.",
+  "_notice": "SIMULATED TEST DATA. These two rectangles are NOT real ward boundaries of Pokhara Metropolitan City. Ward numbers 901 and 902 do not exist (Pokhara has wards 1-33). They are TEST wards (is_test): hidden from the public website, the public API and the app; used only by automated tests, e2e_check and the simulate_* commands. They must not overlap a real ward (load_wards checks this).",
   "features": [
     {
       "type": "Feature",
@@ -9,7 +9,8 @@
         "name_ne": "डेमो वडा A",
         "ward_number": 901,
         "municipality": "Pokhara Metropolitan City",
-        "is_pilot": true,
+        "is_pilot": false,
+        "is_test": true,
         "data_source": "SIMULATED"
       },
       "geometry": {
@@ -24,12 +25,13 @@
         "name_ne": "डेमो वडा B",
         "ward_number": 902,
         "municipality": "Pokhara Metropolitan City",
-        "is_pilot": true,
+        "is_pilot": false,
+        "is_test": true,
         "data_source": "SIMULATED"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[83.985, 28.215], [83.995, 28.215], [83.995, 28.225], [83.985, 28.225], [83.985, 28.215]]]
+        "coordinates": [[[83.955, 28.200], [83.965, 28.200], [83.965, 28.210], [83.955, 28.210], [83.955, 28.200]]]
       }
     }
   ]

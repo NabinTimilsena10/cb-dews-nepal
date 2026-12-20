@@ -6,6 +6,7 @@ import { House, MessageSquareWarning, Phone, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip } from 'react-leaflet'
 
+import { BoundarySource } from '@/components/BoundarySource'
 import { DemoBadge } from '@/components/DemoBadge'
 import { HazardLabel } from '@/components/HazardLabel'
 import { SeverityBadge } from '@/components/SeverityBadge'
@@ -13,8 +14,8 @@ import { EmptyState, ErrorState, LoadingRegion } from '@/components/States'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { localized, useLanguage } from '@/i18n'
-import { formatDateTime, formatNumber } from '@/lib/format'
-import { pilotWardBounds } from '@/lib/geo'
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
+import { pilotWardBounds, wardsWithoutCentres } from '@/lib/geo'
 import { useCurrentRisk, useEvacuationCentres, useVerifiedReports, useWards } from '@/lib/queries'
 import { combinedLevel, riskByWard } from '@/lib/risk'
 import { LEVELS_FOR_LEGEND, SEVERITY_STYLES } from '@/lib/severity'
@@ -91,11 +92,12 @@ function MapWithPanels({
   const { t } = useTranslation()
   const { language } = useLanguage()
   const levelOf = (ward: WardFeature): Level => combinedLevel((risk.get(ward.id) ?? []).map((a) => a.level))
+  const noCentres = new Set(wardsWithoutCentres(wards, centres).map((w) => w.id))
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
       <div className="h-[60vh] min-h-80 overflow-hidden rounded-lg border border-border shadow-sm lg:h-[70vh]">
-        <RiskMap wards={wards} centres={centres} risk={risk} levelOf={levelOf} reports={reports} />
+        <RiskMap wards={wards} centres={centres} risk={risk} levelOf={levelOf} reports={reports} noCentres={noCentres} />
       </div>
 
       <div className="flex flex-col gap-4">
@@ -112,9 +114,13 @@ function MapWithPanels({
                   {ward.properties.data_source === 'SIMULATED' && <DemoBadge className="text-xs" />}
                 </span>
                 <SeverityBadge level={levelOf(ward)} />
+                {noCentres.has(ward.id) && (
+                  <span className="text-sm text-muted-foreground" data-testid="ward-no-centres">{t('map.wardNoCentres')}</span>
+                )}
               </li>
             ))}
           </ul>
+          <BoundarySource wards={wards} />
         </Card>
 
         <Card className="gap-3" data-testid="verified-reports">
@@ -158,12 +164,14 @@ function RiskMap({
   risk,
   levelOf,
   reports,
+  noCentres,
 }: {
   wards: WardFeature[]
   centres: CentreFeature[]
   risk: Map<number, RiskAssessment[]>
   levelOf: (ward: WardFeature) => Level
   reports: VerifiedReportFeature[]
+  noCentres: Set<number>
 }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
@@ -218,7 +226,7 @@ function RiskMap({
               }}
             >
               <Popup>
-                <WardPopup ward={ward} level={level} assessments={risk.get(ward.id) ?? []} />
+                <WardPopup ward={ward} level={level} assessments={risk.get(ward.id) ?? []} hasNoCentres={noCentres.has(ward.id)} />
               </Popup>
             </Polygon>
             {/* An invisible, non-clickable point that only carries the label. */}
@@ -281,7 +289,17 @@ function RiskMap({
   )
 }
 
-function WardPopup({ ward, level, assessments }: { ward: WardFeature; level: Level; assessments: RiskAssessment[] }) {
+function WardPopup({
+  ward,
+  level,
+  assessments,
+  hasNoCentres,
+}: {
+  ward: WardFeature
+  level: Level
+  assessments: RiskAssessment[]
+  hasNoCentres: boolean
+}) {
   const { t } = useTranslation()
   const { language } = useLanguage()
   return (
@@ -300,6 +318,8 @@ function WardPopup({ ward, level, assessments }: { ward: WardFeature; level: Lev
           </li>
         ))}
       </ul>
+      {hasNoCentres && <p className="!m-0 text-sm text-muted-foreground">{t('map.wardNoCentres')}</p>}
+      <BoundarySource wards={[ward]} />
     </div>
   )
 }
@@ -335,6 +355,11 @@ function CentreDetails({ centre, large = false }: { centre: CentreFeature; large
         </p>
       )}
       {c.data_source === 'SIMULATED' && <DemoBadge className="text-xs" />}
+      {c.data_source !== 'SIMULATED' && c.source_name && (
+        <p className="!m-0 text-muted-foreground">
+          {t('map.verifiedBy', { source: c.source_name, date: c.verified_on ? formatDate(c.verified_on, language) : '–' })}
+        </p>
+      )}
       <p className="!m-0 flex items-center gap-1.5 text-muted-foreground">
         <Users aria-hidden="true" className="size-4 shrink-0" />
         {t('map.capacity', { people: formatNumber(c.capacity, language) })}

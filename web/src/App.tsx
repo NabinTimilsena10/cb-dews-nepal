@@ -22,6 +22,7 @@ import { SafetyPage } from '@/pages/SafetyPage'
 // Large libraries are downloaded only when their page is opened: Leaflet (maps) and uPlot (chart).
 const MapPage = lazy(() => import('@/pages/MapPage'))
 const RainfallPage = lazy(() => import('@/dashboard/RainfallPage'))
+const CentresPage = lazy(() => import('@/dashboard/CentresPage'))
 const ReportsListPage = lazy(() => import('@/dashboard/ReportsListPage'))
 const ReportDetailPage = lazy(() => import('@/dashboard/ReportDetailPage'))
 
@@ -58,6 +59,7 @@ export function App() {
           <Route path="reports" element={<Lazy height="h-96"><ReportsListPage /></Lazy>} />
           <Route path="reports/:id" element={<Lazy height="h-96"><ReportDetailPage /></Lazy>} />
           <Route path="rainfall" element={<Lazy height="h-96"><RainfallPage /></Lazy>} />
+          <Route path="centres" element={<Lazy height="h-96"><CentresPage /></Lazy>} />
           <Route path="sms-recipients" element={<SmsRecipientsPage />} />
           <Route path="audit" element={<AuditLogPage />} />
           <Route path="*" element={<NotFoundPage />} />

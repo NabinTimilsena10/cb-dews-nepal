@@ -19,12 +19,16 @@ class UploadFile {
 ///
 /// [accessToken]: when given, the request is sent as that logged-in user
 /// ("Authorization: Bearer ..."). Refreshing expired tokens is done by AuthSession.
+///
+/// [includeTestWards]: only for the on-phone integration tests. Every GET then asks for the
+/// made-up TEST wards too (?include_test=true), which the server hides from everyone else.
 class ApiClient {
   ApiClient({
     required String baseUrl,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 10),
     this.uploadTimeout = const Duration(seconds: 90),
+    this.includeTestWards = false,
   })  : _baseUri = Uri.parse(baseUrl),
         _http = httpClient ?? http.Client();
 
@@ -35,12 +39,18 @@ class ApiClient {
   /// Photo uploads on a slow mobile network can take much longer than a normal request.
   final Duration uploadTimeout;
 
+  final bool includeTestWards;
+
   Uri resolve(String path) => _baseUri.resolve(path);
 
   /// GET [path] (e.g. "/api/alerts/active/") and return the decoded JSON.
   Future<Object?> getJson(String path, {String? accessToken}) => _send(
-        () => _http.get(resolve(path), headers: _headers(accessToken)),
+        () => _http.get(_forReading(resolve(path)), headers: _headers(accessToken)),
       );
+
+  Uri _forReading(Uri uri) => includeTestWards
+      ? uri.replace(queryParameters: {...uri.queryParameters, 'include_test': 'true'})
+      : uri;
 
   /// GET [path] and return the raw bytes (e.g. a photo).
   Future<Uint8List> getBytes(String path, {String? accessToken}) async {

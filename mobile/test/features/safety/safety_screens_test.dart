@@ -65,11 +65,12 @@ void main() {
   final noon = DateTime.utc(2026, 12, 20, 6, 15); // 12:00 in Nepal
 
   /// Content that was downloaded at [noon]; with [offlineNow] the next download fails.
-  Future<OfflineContent> loadContent(WidgetTester tester, {bool offlineNow = false}) async {
+  Future<OfflineContent> loadContent(WidgetTester tester, {bool offlineNow = false, Map<String, Object?>? bundle}) async {
+    final json = bundle ?? bundleJson();
     final content = await tester.runAsync(() async {
-      await contentWith(BundleServer((_) async => jsonResponse(bundleJson())).client(), temp.path, clock: () => noon).start();
+      await contentWith(BundleServer((_) async => jsonResponse(json)).client(), temp.path, clock: () => noon).start();
       final server = BundleServer(
-        offlineNow ? (_) async => throw const SocketException('offline') : (_) async => jsonResponse(bundleJson()),
+        offlineNow ? (_) async => throw const SocketException('offline') : (_) async => jsonResponse(json),
       );
       final content = contentWith(server.client(), temp.path, clock: () => noon);
       await content.start();
@@ -184,6 +185,39 @@ void main() {
       expect(location.asked, 1);
       expect(tester.getTopLeft(find.byKey(const Key('centre.2'))).dy,
           lessThan(tester.getTopLeft(find.byKey(const Key('centre.1'))).dy));
+    });
+
+    testWidgets('real wards: "no verified centres yet" for my ward without one, who verified the others, boundary source',
+        (tester) async {
+      final content = await loadContent(tester, bundle: bundleJson(
+        wards: [
+          ward(9, 'Pokhara-9', 83.98, 28.20, 83.99, 28.22, openData: true),
+          ward(11, 'Pokhara-11', 83.99, 28.21, 84.02, 28.24, openData: true),
+        ],
+        centres: [centre(5, 'Checked School', 83.995, 28.22, ward: 11, verifiedBy: 'Ward 11 office (test)')],
+      ));
+      await show(tester, CentresScreen(
+        content: content, language: AppLanguage.en, phone: FakePhone(), location: FakeLocation(), wardIds: const [9, 11], showMap: false,
+      ));
+
+      expect(find.byKey(const Key('centres.noVerified.9')), findsOneWidget);
+      expect(find.text('Pokhara-9: no verified evacuation centres yet.'), findsOneWidget);
+      expect(find.byKey(const Key('centres.noVerified.11')), findsNothing); // it has a verified centre
+      expect(find.text('Checked by Ward 11 office (test), Verified on 19 Dec 2026'), findsOneWidget);
+      expect(find.textContaining('DEMO'), findsNothing);
+      expect(find.text('Ward boundaries: OpenStreetMap (ODbL 1.0 - © OpenStreetMap contributors). '
+          'Open data, not an official survey boundary.'), findsOneWidget);
+    });
+
+    testWidgets('no centres at all: says no verified centres yet', (tester) async {
+      final content = await loadContent(tester, bundle: bundleJson(
+        wards: [ward(9, 'Pokhara-9', 83.98, 28.20, 83.99, 28.22, openData: true)],
+        centres: const [],
+      ));
+      await show(tester, CentresScreen(
+        content: content, language: AppLanguage.en, phone: FakePhone(), location: FakeLocation(), wardIds: const [9], showMap: false,
+      ));
+      expect(find.text('No verified evacuation centres yet.'), findsOneWidget);
     });
 
     testWidgets('a centre with a phone number can be called from its details', (tester) async {

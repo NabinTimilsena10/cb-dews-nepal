@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/errors.dart';
 import 'core/language.dart';
 import 'core/language_toggle.dart';
 import 'core/phone_actions.dart';
@@ -78,6 +79,9 @@ class _CbDewsAppState extends State<CbDewsApp> {
   final _navigator = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late UserSettings? _settings = widget.settingsStore.load();
+
+  /// True when none of the saved wards is offered any more: the setup screen asks again.
+  bool _chooseWardsAgain = false;
   // Read from the widget each time, so a new CbDewsApp passed in (runApp again) is used.
   final _realPhone = UrlLauncherPhoneActions();
   final _realLocation = GeolocatorLocationProvider();
@@ -93,6 +97,7 @@ class _CbDewsAppState extends State<CbDewsApp> {
   @override
   void initState() {
     super.initState();
+    if (_settings != null) WidgetsBinding.instance.addPostFrameCallback((_) => _checkSavedWards());
     final reporting = widget.reporting;
     if (reporting != null) {
       reporting.auth.addListener(_onAuthChanged);
@@ -148,9 +153,19 @@ class _CbDewsAppState extends State<CbDewsApp> {
       scaffoldMessengerKey: _messenger,
       home: settings == null
           ? SetupScreen(repository: widget.alertsRepository, onSaved: _finishFirstSetup)
-          : widget.content == null
-              ? _alertsScreen(settings)
-              : _tabs(settings, widget.content!),
+          : _chooseWardsAgain
+              ? SetupScreen(
+                  repository: widget.alertsRepository,
+                  initial: settings.copyWith(wardIds: []),
+                  notice: AppStrings(settings.language).wardsChanged,
+                  onSaved: (chosen) async {
+                    await _save(chosen);
+                    if (mounted) setState(() => _chooseWardsAgain = false);
+                  },
+                )
+              : widget.content == null
+                  ? _alertsScreen(settings)
+                  : _tabs(settings, widget.content!),
     );
   }
 
@@ -385,6 +400,28 @@ class _CbDewsAppState extends State<CbDewsApp> {
     await widget.settingsStore.save(settings);
     setState(() => _settings = settings);
     await widget.push?.start(settings);
+  }
+
+  /// Saved wards the server no longer offers (e.g. the TEST wards, hidden from the public
+  /// since sprint 7) are dropped. If none is left, the setup screen asks for a ward again.
+  /// Without a connection nothing changes.
+  Future<void> _checkSavedWards() async {
+    final settings = _settings;
+    if (settings == null) return;
+    final Set<int> offered;
+    try {
+      offered = {for (final ward in await widget.alertsRepository.fetchWards()) ward.id};
+    } on AppException {
+      return;
+    }
+    if (!mounted || offered.isEmpty) return;
+    final kept = settings.wardIds.where(offered.contains).toList();
+    if (kept.length == settings.wardIds.length) return;
+    if (kept.isEmpty) {
+      setState(() => _chooseWardsAgain = true);
+    } else {
+      await _save(settings.copyWith(wardIds: kept));
+    }
   }
 
   Future<void> _finishFirstSetup(UserSettings settings) async {

@@ -33,7 +33,8 @@ const phone = String.fromEnvironment('E2E_PHONE');
 const password = String.fromEnvironment('E2E_PASSWORD');
 const testName = 'E2E Mobile Citizen (SIMULATED)';
 
-/// Inside Demo Ward A (a SIMULATED pilot ward: lng 83.970-83.980, lat 28.200-28.210).
+/// Inside Demo Ward A (a SIMULATED TEST ward: lng 83.970-83.980, lat 28.200-28.210). It is hidden
+/// from the public, so the app is built with includeTestWards.
 class FakeGps implements LocationProvider {
   @override
   Future<GpsFix> currentFix() async => const GpsFix(latitude: 28.2051, longitude: 83.9752, accuracyM: 6);
@@ -133,10 +134,10 @@ void main() {
     debugPrint('E2E photo: ${formatBytes(processed.originalBytes)} -> ${formatBytes(processed.bytes.length)}, ${pw}x$ph');
 
     final camera = GeneratedCamera();
-    runApp(await buildApp(location: FakeGps(), photos: camera, simulateReports: true));
+    runApp(await buildApp(location: FakeGps(), photos: camera, simulateReports: true, includeTestWards: true));
     await tester.pump(const Duration(seconds: 1));
 
-    // First launch on this phone? Choose Demo Ward A in setup.
+    // First launch on this phone? Choose the first ward in setup (the report itself is placed in Demo Ward A).
     if (find.byType(CheckboxListTile).evaluate().isNotEmpty || find.byType(CircularProgressIndicator).evaluate().isNotEmpty) {
       final homeShown = find.byKey(const Key('home.reportHazard'));
       if (homeShown.evaluate().isEmpty) {

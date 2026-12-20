@@ -1,4 +1,6 @@
 """The risk engine: turns rainfall readings into a risk level for every pilot ward and hazard.
+Test wards are assessed too (they are hidden from the public, but e2e_check and simulate_rain
+need them).
 
 How one ward is assessed:
 1. Load the rainfall of the ward's active monitoring points (the last 3 days and the next hours).
@@ -41,12 +43,12 @@ SOURCES = [ReadingSource.MODELLED, ReadingSource.SIMULATED]
 
 
 def run(now=None):
-    """Assess every pilot ward and hazard. Returns the new assessments. Never raises: a
+    """Assess every pilot and test ward, for each hazard. Returns the new assessments. Never raises: a
     problem with one ward is logged and the other wards are still assessed."""
     now = now or timezone.now()
     thresholds = list(Threshold.objects.filter(is_active=True))
     assessments, errors = [], []
-    for ward in Ward.objects.filter(is_pilot=True):
+    for ward in Ward.objects.assessed():
         try:
             with transaction.atomic():
                 # Lock the ward until this transaction ends, so two runs at the same time

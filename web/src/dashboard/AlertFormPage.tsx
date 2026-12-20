@@ -9,10 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { describedBy, Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { localized, useLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { canChangeAlerts } from '@/lib/auth'
-import { useWards } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 import { ApiErrorState, useErrorText } from './ApiErrorState'
@@ -30,6 +28,7 @@ import {
   type FormErrors,
 } from './alertForm'
 import { useAlertReview, useSaveAlert } from './queries'
+import { useStaffWards, useWardLabel } from './wards'
 
 /** /dashboard/alerts/new and /dashboard/alerts/<id>/edit (drafts only). */
 export function AlertFormPage() {
@@ -68,9 +67,9 @@ function EditLoader({ id }: { id: number }) {
 
 function AlertForm({ id, initial }: { id?: number; initial: AlertFormValues }) {
   const { t } = useTranslation()
-  const { language } = useLanguage()
   const navigate = useNavigate()
-  const wards = useWards()
+  const wards = useStaffWards()
+  const wardLabel = useWardLabel()
   const save = useSaveAlert(id)
   const errorText = useErrorText()
   const [values, setValues] = useState(initial)
@@ -270,7 +269,7 @@ function AlertForm({ id, initial }: { id?: number; initial: AlertFormValues }) {
                       className="size-5 accent-brand"
                       onChange={() => set('wards', checked ? values.wards.filter((w) => w !== wardId) : [...values.wards, wardId])}
                     />
-                    {localized(ward.properties, 'name', language)}
+                    {wardLabel(ward)}
                   </label>
                 )
               })}

@@ -6,6 +6,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { ApiError } from '@/lib/api'
 import { apiRequest } from '@/lib/auth'
+import type { CentreCollection, CentreFeature } from '@/lib/types'
+
+import type { CentreInput } from './centreForm'
 
 import type {
   AlertInput, AlertReview, AuditEntry, Overview, Page, Rainfall, ReportDetail, ReportStatusAction, SmsRecipient, SmsRecipientInput,
@@ -254,5 +257,32 @@ export function useSaveSmsRecipient() {
         : apiRequest<SmsRecipient>(`/api/sms-recipients/${id}/`, { method: 'PATCH', body: input }),
     // The overview and alert pages count recipients too.
     onSettled: () => client.invalidateQueries({ queryKey: ['staff'] }),
+  })
+}
+
+// --- Evacuation centres ---
+
+/** Every centre, closed ones and those in TEST wards included (staff only see closed ones). */
+export function useStaffCentres() {
+  return useQuery({
+    queryKey: ['staff', 'centres'],
+    queryFn: ({ signal }) => apiRequest<CentreCollection>('/api/evacuation-centres/?include_test=true', { signal }),
+    retry,
+  })
+}
+
+/** Add (no id) or change a centre. Afterwards the public map and lists are refreshed too. */
+export function useSaveCentre() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: number; input: CentreInput | { properties: Partial<CentreInput['properties']> } }) =>
+      id === undefined
+        ? apiRequest<CentreFeature>('/api/evacuation-centres/', { method: 'POST', body: input })
+        : apiRequest<CentreFeature>(`/api/evacuation-centres/${id}/`, { method: 'PATCH', body: { type: 'Feature', ...input } }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['staff', 'centres'] }),
+        client.invalidateQueries({ queryKey: ['evacuation-centres'] }),
+      ]),
   })
 }

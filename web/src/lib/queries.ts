@@ -17,11 +17,23 @@ import type {
 
 const ONE_MINUTE = 60_000
 
+/**
+ * includeTest: also the made-up TEST wards (Demo Ward A/B). Only the dashboard asks for them;
+ * the public pages never do, so the public never sees test wards.
+ */
+export interface WardOptions {
+  includeTest?: boolean
+}
+
+function withTest(path: string, { includeTest = false }: WardOptions): string {
+  return includeTest ? `${path}?include_test=true` : path
+}
+
 /** Risk changes every 15 minutes at most (new weather data), so check every minute. */
-export function useCurrentRisk() {
+export function useCurrentRisk(options: WardOptions = {}) {
   return useQuery({
-    queryKey: ['risk', 'current'],
-    queryFn: ({ signal }) => getJson<CurrentRisk>('/api/risk/current/', signal),
+    queryKey: ['risk', 'current', !!options.includeTest],
+    queryFn: ({ signal }) => getJson<CurrentRisk>(withTest('/api/risk/current/', options), signal),
     refetchInterval: ONE_MINUTE,
   })
 }
@@ -44,18 +56,18 @@ export function useAlert(id: number) {
 }
 
 /** Ward boundaries rarely change. */
-export function useWards() {
+export function useWards(options: WardOptions = {}) {
   return useQuery({
-    queryKey: ['wards'],
-    queryFn: ({ signal }) => getJson<WardCollection>('/api/wards/', signal),
+    queryKey: ['wards', !!options.includeTest],
+    queryFn: ({ signal }) => getJson<WardCollection>(withTest('/api/wards/', options), signal),
     staleTime: 60 * ONE_MINUTE,
   })
 }
 
-export function useEvacuationCentres() {
+export function useEvacuationCentres(options: WardOptions = {}) {
   return useQuery({
-    queryKey: ['evacuation-centres'],
-    queryFn: ({ signal }) => getJson<CentreCollection>('/api/evacuation-centres/', signal),
+    queryKey: ['evacuation-centres', !!options.includeTest],
+    queryFn: ({ signal }) => getJson<CentreCollection>(withTest('/api/evacuation-centres/', options), signal),
     staleTime: 10 * ONE_MINUTE,
   })
 }

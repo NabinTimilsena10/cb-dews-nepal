@@ -12,7 +12,6 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLanguage } from '@/i18n'
 import { formatDateTime, formatNumber, formatRelative, isOlderThan } from '@/lib/format'
-import { useCurrentRisk } from '@/lib/queries'
 import { riskByWard } from '@/lib/risk'
 import type { RiskAssessment } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -20,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { ApiErrorState } from './ApiErrorState'
 import { useOverview } from './queries'
 import type { IngestionStatus, Overview } from './types'
+import { useStaffRisk, useStaffWards } from './wards'
 
 export function OverviewPage() {
   const { t } = useTranslation()
@@ -135,9 +135,12 @@ function ReportSummary({ reports }: { reports: Overview['reports'] }) {
 function RiskTable() {
   const { t } = useTranslation()
   const { language } = useLanguage()
-  const risk = useCurrentRisk()
+  const risk = useStaffRisk()
+  const wards = useStaffWards()
   const byWard = riskByWard(risk.data?.results ?? [])
-  const name = (a: RiskAssessment) => (language === 'ne' ? a.ward_name_ne : a.ward_name_en)
+  const testWards = new Set(wards.data?.features.filter((w) => w.properties.is_test).map((w) => Number(w.id)))
+  const name = (a: RiskAssessment) =>
+    (language === 'ne' ? a.ward_name_ne : a.ward_name_en) + (testWards.has(a.ward) ? ` · ${t('dashboard.testWard')}` : '')
 
   return (
     <Card>

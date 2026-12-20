@@ -13,7 +13,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { localized, useLanguage } from '@/i18n'
 import { canChangeAlerts } from '@/lib/auth'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { useWards } from '@/lib/queries'
 import { useNow } from '@/lib/useNow'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +22,7 @@ import { useStaffAlerts, type AlertFilters, type AlertView } from './queries'
 import { StatusBadge } from './StatusBadge'
 import { TestRunBadge } from './TestRunBadge'
 import type { StaffAlert } from './types'
+import { useStaffWards, useWardLabel } from './wards'
 
 const STATUSES = ['DRAFT', 'APPROVED', 'PUBLISHED', 'CANCELLED'] as const
 /** Statuses an alert can have in each view: an open alert is never cancelled. */
@@ -46,10 +46,11 @@ export function AlertsListPage() {
     ...Object.fromEntries(FILTER_KEYS.map((key) => [key, params.get(key) ?? undefined])),
   }
   const alerts = useStaffAlerts(filters)
-  const wards = useWards()
+  const wards = useStaffWards()
+  const wardLabel = useWardLabel()
   const wardName = (id: number) => {
     const ward = wards.data?.features.find((w) => w.id === id)
-    return ward ? localized(ward.properties, 'name', language) : `#${id}`
+    return ward ? wardLabel(ward) : `#${id}`
   }
 
   function setFilter(key: (typeof FILTER_KEYS)[number], value: string) {
@@ -148,7 +149,7 @@ export function AlertsListPage() {
           <Select id="f-ward" value={filters.wards ?? ''} onChange={(e) => setFilter('wards', e.target.value)}>
             <option value="">{t('dashboard.alerts.all')}</option>
             {wards.data?.features.map((w) => (
-              <option key={w.id} value={w.id}>{localized(w.properties, 'name', language)}</option>
+              <option key={w.id} value={w.id}>{wardLabel(w)}</option>
             ))}
           </Select>
         </Field>

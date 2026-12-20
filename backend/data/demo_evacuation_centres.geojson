@@ -1,6 +1,6 @@
 {
   "type": "FeatureCollection",
-  "_notice": "SIMULATED DEMO DATA. These are NOT real evacuation centres. Do not direct anyone to these points.",
+  "_notice": "SIMULATED TEST DATA. These are NOT real evacuation centres. Do not direct anyone to these points. They lie inside the TEST wards, so the public never sees them.",
   "features": [
     {
       "type": "Feature",
@@ -26,7 +26,7 @@
         "is_active": true,
         "data_source": "SIMULATED"
       },
-      "geometry": {"type": "Point", "coordinates": [83.990, 28.220]}
+      "geometry": {"type": "Point", "coordinates": [83.960, 28.205]}
     }
   ]
 }

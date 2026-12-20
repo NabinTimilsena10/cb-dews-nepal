@@ -58,9 +58,11 @@ class ReportError(Exception):
     """An action that breaks the report rules. The message says why, in plain words."""
 
 
-def pilot_ward_at(point):
-    """The pilot ward containing the point (PostGIS ST_Contains), or None if it is outside them all."""
-    return Ward.objects.filter(is_pilot=True, boundary__contains=point).order_by("id").first()
+def pilot_ward_at(point, simulated=False):
+    """The pilot ward containing the point (PostGIS ST_Contains), or None if it is outside them all.
+    A SIMULATED report may also be placed in a test ward; a real report never is."""
+    wards = Ward.objects.assessed() if simulated else Ward.objects.filter(is_pilot=True)
+    return wards.filter(boundary__contains=point).order_by("is_test", "id").first()
 
 
 def already_submitted(user, client_ref):
@@ -88,6 +90,7 @@ def submit_report(user, data, photos=()):
         raise ReportError(str(error))
 
     point = Point(data["longitude"], data["latitude"], srid=4326)  # GeoJSON order: x = longitude
+    is_simulated = bool(data.get("is_simulated")) or user.is_test_account
     with transaction.atomic():
         report = HazardReport.objects.create(
             reporter=user,
@@ -97,9 +100,9 @@ def submit_report(user, data, photos=()):
             location_accuracy_m=data.get("location_accuracy_m"),
             location_adjusted=bool(data.get("location_adjusted")),
             client_ref=data.get("client_ref"),
-            ward=pilot_ward_at(point),
+            ward=pilot_ward_at(point, simulated=is_simulated),
             observed_at=data.get("observed_at") or timezone.now(),
-            is_simulated=bool(data.get("is_simulated")) or user.is_test_account,
+            is_simulated=is_simulated,
         )
         for photo in cleaned:
             ReportPhoto.objects.create(

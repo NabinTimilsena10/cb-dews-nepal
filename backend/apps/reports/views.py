@@ -32,6 +32,7 @@ from rest_framework.throttling import UserRateThrottle
 
 from apps.accounts.permissions import IsAuthorityOrAdmin, IsStaffReader
 from apps.alerts.serializers import StaffAlertSerializer
+from apps.geo.models import wants_test_wards
 
 from . import services
 from .detail import build_detail
@@ -141,6 +142,8 @@ class HazardReportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
         Only what the map needs: no reporter, no description, no photos, no staff notes."""
         since = timezone.now() - timedelta(hours=PUBLIC_HOURS)
         reports = HazardReport.objects.filter(status=HazardReport.Status.VERIFIED, observed_at__gte=since).order_by("-observed_at")
+        if not wants_test_wards(request):  # reports in test wards only with ?include_test=true
+            reports = reports.exclude(ward__is_test=True)
         features = [
             {
                 "type": "Feature",

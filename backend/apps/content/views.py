@@ -18,7 +18,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.geo.models import EvacuationCentre, Ward
+from apps.geo.models import EvacuationCentre, Ward, wants_test_wards
 from apps.geo.serializers import EvacuationCentreSerializer, WardSerializer
 
 from .models import EmergencyContact, SafetyGuideline
@@ -87,12 +87,15 @@ class GuidelineList(CacheableMixin, ListAPIView):
         return guidelines
 
 
-def build_bundle():
-    """Everything the phone needs offline, plus a version that changes when anything changes."""
+def build_bundle(include_test=False):
+    """Everything the phone needs offline, plus a version that changes when anything changes.
+    Test wards and their centres only with include_test (the app's test builds)."""
     contacts = public_contacts()
     guidelines = SafetyGuideline.objects.all()
-    wards = Ward.objects.all()
+    wards = Ward.objects.all() if include_test else Ward.objects.public()
     centres = EvacuationCentre.objects.filter(is_active=True).select_related("ward")
+    if not include_test:
+        centres = centres.exclude(ward__is_test=True)
     content = {
         "contacts": EmergencyContactSerializer(contacts, many=True).data,
         "guidelines": SafetyGuidelineSerializer(guidelines, many=True).data,
@@ -118,7 +121,8 @@ def build_bundle():
 
 class OfflineBundle(CacheableMixin, APIView):
     """Contacts, guidelines, wards and evacuation centres in one answer, for the phone to
-    save and show without a connection. Send If-None-Match: "<version>" to get 304 if unchanged."""
+    save and show without a connection. Send If-None-Match: "<version>" to get 304 if unchanged.
+    ?include_test=true adds the test wards and their centres (for the app's test builds)."""
 
     permission_classes = [AllowAny]
 
@@ -137,7 +141,7 @@ class OfflineBundle(CacheableMixin, APIView):
         )
     )
     def get(self, request):
-        bundle = build_bundle()
+        bundle = build_bundle(include_test=wants_test_wards(request))
         etag = f'"{bundle["version"]}"'
         if etag in request.headers.get("If-None-Match", ""):
             response = Response(status=304)

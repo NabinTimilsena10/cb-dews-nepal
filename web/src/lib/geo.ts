@@ -1,5 +1,5 @@
 /** Map helpers kept apart from the page so they can be tested. */
-import type { WardFeature } from './types'
+import type { CentreFeature, WardFeature } from './types'
 
 /** [[south, west], [north, east]], the order Leaflet expects. */
 export type Bounds = [[number, number], [number, number]]
@@ -19,4 +19,18 @@ export function pilotWardBounds(wards: WardFeature[]): Bounds | null {
     [Math.min(...lats), Math.min(...lngs)],
     [Math.max(...lats), Math.max(...lngs)],
   ]
+}
+
+/**
+ * The real wards that have no verified evacuation centre (active and not SIMULATED). Pages show
+ * "No verified evacuation centres yet" for them: we never invent centres.
+ */
+export function wardsWithoutCentres<W extends { id?: number | string; properties: { is_test: boolean } }>(
+  wards: W[],
+  centres: CentreFeature[],
+): W[] {
+  const covered = new Set(
+    centres.filter((c) => c.properties.is_active && c.properties.data_source !== 'SIMULATED').map((c) => c.properties.ward),
+  )
+  return wards.filter((w) => !w.properties.is_test && !covered.has(Number(w.id)))
 }

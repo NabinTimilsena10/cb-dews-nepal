@@ -7,7 +7,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.geo.models import Ward
+from apps.geo.models import Ward, wants_test_wards
 from apps.monitoring.services import last_updated
 
 from .models import Hazard, Level, RiskAssessment
@@ -21,22 +21,24 @@ NOTE = (
 
 class CurrentRisk(APIView):
     """The latest level for every pilot ward and hazard. A ward that has never been
-    assessed is listed as UNKNOWN. last_updated = the last successful weather download."""
+    assessed is listed as UNKNOWN. last_updated = the last successful weather download.
+    ?include_test=true adds the test wards (for the dashboard)."""
 
     permission_classes = [AllowAny]
 
     @extend_schema(responses=RiskAssessmentSerializer(many=True))
     def get(self, request):
+        wards = Ward.objects.assessed() if wants_test_wards(request) else Ward.objects.filter(is_pilot=True)
         # DISTINCT ON (PostgreSQL): the newest row for each ward and hazard, in one query.
         latest = (
-            RiskAssessment.objects.filter(ward__is_pilot=True)
+            RiskAssessment.objects.filter(ward__in=wards)
             .order_by("ward_id", "hazard", "-assessed_at", "-id")
             .distinct("ward_id", "hazard")
             .select_related("ward")
         )
         found = {(a.ward_id, a.hazard): RiskAssessmentSerializer(a).data for a in latest}
         results = []
-        for ward in Ward.objects.filter(is_pilot=True):
+        for ward in wards:
             for hazard in Hazard:
                 results.append(found.get((ward.pk, hazard)) or {
                     "ward": ward.pk, "ward_name_en": ward.name_en, "ward_name_ne": ward.name_ne,

@@ -12,7 +12,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 
-import { cleanUp, logIn, manage, shell, staff } from './support.ts'
+import { API, cleanUp, logIn, manage, shell, staff } from './support.ts'
 
 const started = new Date().toISOString()
 const created: number[] = []
@@ -100,13 +100,19 @@ test('staff review citizen reports: verify, duplicate, reject, draft alert', asy
   await expect(reportStatus(page)).toHaveText('Verified')
   await expect(page.getByTestId('action-done')).toContainText('shown on the public risk map')
 
-  // --- The public Risk map shows it, labelled, without private data ---
+  // --- Public: the report is in Demo Ward A, a TEST ward, so the public map leaves it out;
+  // asked for test wards, the API lists it, without private data ---
+  const verified = (await (await context.request.get(`${API}/api/reports/verified/?include_test=true`)).json()) as {
+    features: { id: number; properties: Record<string, unknown> }[]
+  }
+  const listed = verified.features.find((f) => f.id === a)
+  expect(listed?.properties.is_simulated).toBe(true)
+  expect(Object.keys(listed?.properties ?? {}).sort()).toEqual(['hazard_type', 'is_simulated', 'observed_at', 'verified_at', 'ward'])
   const map = await context.newPage()
   await map.goto('/map')
   const verifiedList = map.getByTestId('verified-reports')
   await expect(verifiedList).toContainText('Verified community reports (last 48 hours)')
-  await expect(verifiedList).toContainText('DEMO – NOT REAL')
-  await expect(map.getByRole('button', { name: /Community report – verified by authority: Flood/ }).first()).toBeVisible()
+  await expect(verifiedList).not.toContainText('DEMO – NOT REAL')
   await expect(map.getByText('Community report – verified by authority').first()).toBeVisible() // legend
   await expect(map.locator('body')).not.toContainText('9800000098')
   await expect(map.locator('body')).not.toContainText('Water is coming over the footpath')

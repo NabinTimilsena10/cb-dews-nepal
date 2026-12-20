@@ -131,6 +131,17 @@ class _CentresScreenState extends State<CentresScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
+                      // My wards with no verified centre: said plainly, never left blank.
+                      for (final w in _myWardsWithoutCentres())
+                        Card(
+                          key: Key('centres.noVerified.${w.id}'),
+                          color: const Color(0xFFFEF3C7),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            leading: const Icon(Icons.info_outline),
+                            title: Text(s.noCentresInWard(w.name(widget.language))),
+                          ),
+                        ),
                       if (ordered.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 48),
@@ -159,6 +170,11 @@ class _CentresScreenState extends State<CentresScreen> {
                         ),
                       const SizedBox(height: 8),
                       for (final item in ordered) _centreTile(item, s),
+                      for (final source in _boundarySources(s))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(source, key: const Key('centres.boundarySource'), style: Theme.of(context).textTheme.bodySmall),
+                        ),
                     ],
                   ),
                 ),
@@ -264,6 +280,21 @@ class _CentresScreenState extends State<CentresScreen> {
     );
   }
 
+  /// The user's real wards that have no open, verified (not SIMULATED) centre.
+  List<MapWard> _myWardsWithoutCentres() {
+    final covered = {for (final c in widget.content.centres) if (!c.isSimulated) c.wardId};
+    return [
+      for (final w in widget.content.wards)
+        if (widget.wardIds.contains(w.id) && !w.isSimulated && !covered.contains(w.id)) w,
+    ];
+  }
+
+  /// "Ward boundaries: OpenStreetMap (licence)", once per source: the attribution the licence asks for.
+  Set<String> _boundarySources(SafetyStrings s) => {
+        for (final w in widget.content.wards)
+          if (!w.isSimulated && w.sourceName.isNotEmpty) s.boundarySource(w.sourceName, w.licence),
+      };
+
   /// Shown where no map tile is available (offline and not cached): light, so outlines stand out.
   static const _plainBackground = Color(0xFFF1F3EE);
 
@@ -285,6 +316,7 @@ class _CentresScreenState extends State<CentresScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(details.join(' · ')),
+            if (!c.isSimulated && c.sourceName.isNotEmpty) Text(s.centreVerifiedBy(c.sourceName, c.verifiedOn)),
             if (c.isSimulated) _DemoTag(text: s.demo),
           ],
         ),
@@ -309,6 +341,7 @@ class _CentresScreenState extends State<CentresScreen> {
               if (c.isSimulated) _DemoTag(text: s.demo),
               const SizedBox(height: 8),
               Text([s.capacity(c.capacity), if (metres != null) s.distance(metres)].join(' · ')),
+              if (!c.isSimulated && c.sourceName.isNotEmpty) Text(s.centreVerifiedBy(c.sourceName, c.verifiedOn)),
               if (c.facilities.trim().isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text('${s.facilities}: ${c.facilities}'),

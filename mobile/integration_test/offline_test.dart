@@ -41,7 +41,8 @@ class RecordingPhone implements PhoneActions {
   Future<bool> openLink(String url) async => true;
 }
 
-/// Inside Demo Ward A (a SIMULATED pilot ward).
+/// Inside Demo Ward A (a SIMULATED TEST ward, hidden from the public: the app is built with
+/// includeTestWards so it can still use it, like e2e_check).
 class FakeGps implements LocationProvider {
   @override
   Future<GpsFix> currentFix() async => const GpsFix(latitude: 28.2051, longitude: 83.9752, accuracyM: 6);
@@ -108,7 +109,7 @@ void main() {
 
     // --- 1. Online: download and save ---
     expect(await serverReachable(), isTrue, reason: 'run "adb reverse tcp:8000 tcp:8000" and start the backend');
-    runApp(await buildApp(location: FakeGps(), phone: RecordingPhone()));
+    runApp(await buildApp(location: FakeGps(), phone: RecordingPhone(), includeTestWards: true));
     await tester.pump(const Duration(seconds: 1));
     await openTab(tester, 'contacts');
     await pumpUntil(tester, find.textContaining('Saved on'));
@@ -127,7 +128,7 @@ void main() {
     // --- 3. Start the app again with no connection ---
     final phone = RecordingPhone();
     // A new key: a brand-new app, as after closing and reopening it (no state kept).
-    runApp(KeyedSubtree(key: UniqueKey(), child: await buildApp(location: FakeGps(), phone: phone)));
+    runApp(KeyedSubtree(key: UniqueKey(), child: await buildApp(location: FakeGps(), phone: phone, includeTestWards: true)));
     await tester.pump(const Duration(seconds: 1));
 
     await openTab(tester, 'contacts');

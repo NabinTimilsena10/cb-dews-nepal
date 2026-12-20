@@ -8,7 +8,7 @@ function ward(id: number, isPilot: boolean, [w, s, e, n]: number[]): WardFeature
     id,
     type: 'Feature',
     geometry: { type: 'MultiPolygon', coordinates: [[[[w, s], [e, s], [e, n], [w, n], [w, s]]]] },
-    properties: { name_en: `W${id}`, name_ne: `W${id}`, ward_number: id, municipality: 'Test', is_pilot: isPilot, data_source: 'SIMULATED' },
+    properties: { name_en: `W${id}`, name_ne: `W${id}`, ward_number: id, municipality: 'Test', is_pilot: isPilot, is_test: false, data_source: 'SIMULATED', source_name: '', source_url: '', licence: '' },
   }
 }
 

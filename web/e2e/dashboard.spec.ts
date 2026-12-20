@@ -8,7 +8,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 
-import { citizen, cleanUp, logIn, simulateRain, staff } from './support.ts'
+import { API, citizen, cleanUp, logIn, simulateRain, staff } from './support.ts'
 
 const started = new Date().toISOString()
 
@@ -110,10 +110,15 @@ test('staff: create, approve, publish and cancel a SIMULATED alert', async ({ pa
   await publishDialog.getByRole('button', { name: 'Publish' }).click()
   await expect(statusBadge(page)).toHaveText('Published')
 
-  // --- It is on the public Home page ---
+  // --- Demo Ward A is a TEST ward: the alert is live (the API lists it when asked for test
+  // wards) but it is NOT shown on the public Home page ---
+  const activeIds = async () =>
+    ((await (await context.request.get(`${API}/api/alerts/active/?include_test=true`)).json()) as { id: number }[]).map((a) => String(a.id))
+  expect(await activeIds()).toContain(id)
   const home = await context.newPage()
   await home.goto('/')
-  await expect(home.getByRole('link', { name: title })).toBeVisible()
+  await expect(home.getByRole('heading', { name: 'Active alerts' })).toBeVisible()
+  await expect(home.getByRole('link', { name: title })).toHaveCount(0)
 
   // --- Cancel: a reason is required ---
   await page.getByRole('button', { name: 'Cancel alert' }).click()
@@ -126,10 +131,8 @@ test('staff: create, approve, publish and cancel a SIMULATED alert', async ({ pa
   await expect(statusBadge(page)).toHaveText('Cancelled')
   await expect(page.getByText('Playwright test finished.')).toBeVisible()
 
-  // --- Gone from the public Home page ---
-  await home.reload()
-  await expect(home.getByRole('heading', { name: 'Active alerts' })).toBeVisible()
-  await expect(home.getByRole('link', { name: title })).toHaveCount(0)
+  // --- No longer active ---
+  expect(await activeIds()).not.toContain(id)
 
   // --- Cancelled: it moves from "Open alerts" to "History" (never deleted) ---
   await page.goto('/dashboard/alerts')
@@ -174,6 +177,8 @@ test('an automatic SIMULATED draft explains why it was made', async ({ page }) =
 
   // The rainfall chart shows the SIMULATED bar and the threshold lines.
   await page.getByRole('link', { name: 'Rainfall' }).click()
+  // The page opens on the first real pilot ward; the test rain is in the TEST ward Demo Ward A.
+  await page.locator('#r-ward').selectOption({ label: 'Demo Ward A · TEST' })
   await expect(page.getByTestId('rainfall-chart').locator('canvas')).toBeVisible()
   await expect(page.getByTestId('rainfall-legend')).toContainText('SIMULATED')
   await expect(page.getByTestId('rainfall-legend')).toContainText('Critical threshold (1 hour)')
@@ -201,3 +206,27 @@ test('read-only API: the citizen account gets 403 from the staff endpoints', asy
 function statusBadge(page: Page) {
   return page.locator('header [data-status]').first()
 }
+
+test('evacuation centres: real wards without a verified centre are named; a centre needs who verified it and when', async ({ page }) => {
+  await logIn(page, staff())
+  await page.getByRole('link', { name: 'Evacuation centres' }).click()
+  await expect(page).toHaveURL(/\/dashboard\/centres$/)
+  const coverage = page.getByTestId('centre-coverage')
+  await expect(coverage).toContainText('Pokhara-9: no verified evacuation centre yet')
+  await expect(coverage).toContainText('Pokhara-11: no verified evacuation centre yet')
+  // The made-up centres of the TEST wards are listed for staff, marked DEMO.
+  await expect(page.getByTestId('centre-list')).toContainText('Demo Evacuation Centre A (not real)')
+  await expect(page.getByTestId('centre-list')).toContainText('DEMO – NOT REAL')
+
+  // Nothing is saved here: an empty form only shows what is required.
+  await page.getByRole('button', { name: 'Add verified centre' }).click()
+  const form = page.getByTestId('centre-form')
+  await form.getByRole('button', { name: 'Add centre' }).click()
+  await expect(form).toContainText('Please correct the marked fields.')
+  await expect(form.getByLabel(/^Verified by \/ source/)).toHaveAttribute('aria-invalid', 'true')
+  await expect(form.getByLabel('Verified on')).toHaveAttribute('aria-invalid', 'true')
+  await form.locator('.leaflet-container').click({ position: { x: 150, y: 120 } }) // click the map to place it
+  await expect(form.getByLabel('Latitude')).toHaveValue(/^28\.\d+$/)
+  await form.getByRole('button', { name: 'Close' }).click()
+  await expect(form).toHaveCount(0)
+})

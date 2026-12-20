@@ -1,4 +1,6 @@
 """Tests for the create_monitoring_points and simulate_rain commands."""
+from io import StringIO
+
 import pytest
 from django.core.management import CommandError, call_command
 
@@ -23,6 +25,22 @@ def test_creates_one_point_per_pilot_ward_inside_it(ward_a, ward_b):
 
     points = MonitoringPoint.objects.order_by("name")
     assert [(p.name, p.ward) for p in points] == [("Test Ward 1 centre", ward_a), ("Test Ward 2 centre", ward_b)]
+
+
+def test_test_wards_get_a_point_too(test_ward):
+    call_command("create_monitoring_points")
+    assert MonitoringPoint.objects.get().ward == test_ward
+
+
+def test_pokhara_9_and_11_get_their_point_on_the_seti_river():
+    call_command("load_wards", "data/pokhara_wards_9_11.geojson", stdout=StringIO())
+    call_command("create_monitoring_points", stdout=StringIO())
+
+    points = {p.ward.name_en: p for p in MonitoringPoint.objects.select_related("ward")}
+    assert sorted(points) == ["Pokhara-11", "Pokhara-9"]
+    assert points["Pokhara-9"].name == "Pokhara-9 Seti River at Ramghat"
+    assert points["Pokhara-9"].location.coords == (83.99335, 28.21319)
+    assert points["Pokhara-11"].location.coords == (83.99520, 28.21589)
 
 
 # --- simulate_rain ---

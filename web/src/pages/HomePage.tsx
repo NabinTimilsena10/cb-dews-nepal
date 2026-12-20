@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
 import { AlertCard } from '@/components/AlertCard'
+import { BoundarySource } from '@/components/BoundarySource'
 import { EmptyState, ErrorState, LoadingRegion } from '@/components/States'
 import { StatusBanner } from '@/components/StatusBanner'
 import { WardRiskCard } from '@/components/WardRiskCard'
@@ -83,6 +84,7 @@ function RiskSection({
           ))}
         </div>
       )}
+      {wards && <BoundarySource wards={wards.features} />}
     </section>
   )
 }

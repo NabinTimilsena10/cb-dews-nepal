@@ -19,7 +19,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsAuthorityOrAdmin, IsStaffReader
-from apps.geo.models import Ward
+from apps.geo.models import Ward, wants_test_wards
 
 from . import services
 from .models import Alert
@@ -89,16 +89,21 @@ class AlertViewSet(
     )
     @action(detail=False, methods=["get"], filter_backends=[])
     def active(self, request):
-        """Alerts in effect now. Optional: ?ward=<id>, or ?lat=..&lng=.. for the ward at that point."""
+        """Alerts in effect now. Optional: ?ward=<id>, or ?lat=..&lng=.. for the ward at that point.
+        Alerts only for test wards are left out unless ?include_test=true."""
         query = ActiveQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         params = query.validated_data
 
         alerts = Alert.objects.active().prefetch_related("wards").order_by("-published_at")
+        include_test = wants_test_wards(request)
+        if not include_test:
+            # Keep alerts that cover at least one real ward.
+            alerts = alerts.filter(wards__in=Ward.objects.public()).distinct()
         if "ward" in params:
             alerts = alerts.filter(wards=params["ward"])
         elif "lat" in params:
-            ward = Ward.containing(Point(params["lng"], params["lat"], srid=4326))
+            ward = Ward.containing(Point(params["lng"], params["lat"], srid=4326), include_test=include_test)
             # A point outside every pilot ward has no alerts from this system.
             alerts = alerts.filter(wards=ward) if ward else alerts.none()
         return Response(PublicAlertSerializer(alerts, many=True).data)

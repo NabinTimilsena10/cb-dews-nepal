@@ -41,8 +41,11 @@ Map<String, Object?> guideline(int id, String hazard, String phase, String title
       'updated_at': '2026-12-20T06:00:00Z',
     };
 
-/// A rectangular ward. Coordinates are [longitude, latitude], as in GeoJSON.
-Map<String, Object?> ward(int id, String name, double west, double south, double east, double north) => {
+/// A rectangular ward. Coordinates are [longitude, latitude], as in GeoJSON. [openData]: a
+/// real ward with its OpenStreetMap source (like Pokhara-9), otherwise a SIMULATED demo ward.
+Map<String, Object?> ward(int id, String name, double west, double south, double east, double north,
+        {bool openData = false}) =>
+    {
       'id': id,
       'type': 'Feature',
       'geometry': {
@@ -61,11 +64,14 @@ Map<String, Object?> ward(int id, String name, double west, double south, double
         'ward_number': id,
         'municipality': 'Pokhara',
         'is_pilot': true,
-        'data_source': 'SIMULATED',
+        'data_source': openData ? 'OPEN_DATA' : 'SIMULATED',
+        if (openData) 'source_name': 'OpenStreetMap',
+        if (openData) 'licence': 'ODbL 1.0 - © OpenStreetMap contributors',
       },
     };
 
-Map<String, Object?> centre(int id, String name, double lng, double lat, {int? ward, String phone = ''}) => {
+/// A centre: SIMULATED, or with [verifiedBy] a real one with its source and verified date.
+Map<String, Object?> centre(int id, String name, double lng, double lat, {int? ward, String phone = '', String? verifiedBy}) => {
       'id': id,
       'type': 'Feature',
       'geometry': {'type': 'Point', 'coordinates': [lng, lat]},
@@ -77,11 +83,19 @@ Map<String, Object?> centre(int id, String name, double lng, double lat, {int? w
         'facilities': 'Drinking water, toilets',
         'contact_phone': phone,
         'is_active': true,
-        'data_source': 'SIMULATED',
+        'data_source': verifiedBy == null ? 'SIMULATED' : 'OFFICIAL',
+        'source_name': ?verifiedBy,
+        if (verifiedBy != null) 'verified_on': '2026-12-19',
       },
     };
 
-Map<String, Object?> bundleJson({String version = 'v1', List<Map<String, Object?>>? contacts}) => {
+Map<String, Object?> bundleJson({
+  String version = 'v1',
+  List<Map<String, Object?>>? contacts,
+  List<Map<String, Object?>>? wards,
+  List<Map<String, Object?>>? centres,
+}) =>
+    {
       'version': version,
       'updated_at': '2026-12-20T06:00:00Z',
       'generated_at': '2026-12-20T06:05:00Z',
@@ -106,17 +120,19 @@ Map<String, Object?> bundleJson({String version = 'v1', List<Map<String, Object?
       ],
       'wards': {
         'type': 'FeatureCollection',
-        'features': [
-          ward(1, 'Demo Ward A', 83.970, 28.200, 83.980, 28.210),
-          ward(2, 'Demo Ward B', 83.985, 28.215, 83.995, 28.225),
-        ],
+        'features': wards ??
+            [
+              ward(1, 'Demo Ward A', 83.970, 28.200, 83.980, 28.210),
+              ward(2, 'Demo Ward B', 83.985, 28.215, 83.995, 28.225),
+            ],
       },
       'evacuation_centres': {
         'type': 'FeatureCollection',
-        'features': [
-          centre(1, 'Demo Centre A', 83.975, 28.205, ward: 1),
-          centre(2, 'Demo Centre B', 83.990, 28.220, ward: 2, phone: '9800000000'),
-        ],
+        'features': centres ??
+            [
+              centre(1, 'Demo Centre A', 83.975, 28.205, ward: 1),
+              centre(2, 'Demo Centre B', 83.990, 28.220, ward: 2, phone: '9800000000'),
+            ],
       },
     };
 

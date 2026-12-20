@@ -52,7 +52,8 @@ class MonitoringPoint(models.Model):
 
     def save(self, *args, **kwargs):
         # Always recalculate, so moving the point on the map also updates its ward.
-        self.ward = Ward.containing(self.location)
+        # Test wards count too: their points feed the risk engine for e2e_check and simulate_rain.
+        self.ward = Ward.containing(self.location, include_test=True)
         super().save(*args, **kwargs)
 
 

@@ -91,6 +91,7 @@ print(alert.pk)
       const pages: [string, string][] = [
         ['overview', '/dashboard'],
         ['alert-review-auto-draft', `/dashboard/alerts/${draftId}`],
+        ['centres', '/dashboard/centres'],
       ]
       if (language === 'en') {
         pages.push(

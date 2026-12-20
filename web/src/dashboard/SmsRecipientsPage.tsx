@@ -10,11 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { describedBy, Field, Input, Select } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { localized, useLanguage } from '@/i18n'
+import { useLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { canChangeAlerts } from '@/lib/auth'
 import { formatDate, formatNumber } from '@/lib/format'
-import { useWards } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 import { ApiErrorState, useErrorText } from './ApiErrorState'
@@ -29,6 +28,7 @@ import {
   type SmsRecipientFormValues,
 } from './smsRecipientForm'
 import type { SmsRecipient } from './types'
+import { useStaffWards, useWardLabel } from './wards'
 
 /**
  * /dashboard/sms-recipients (AUTHORITY and ADMIN only: phone numbers are personal data).
@@ -143,12 +143,13 @@ function RecipientTable({
 }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
-  const wards = useWards()
+  const wards = useStaffWards()
+  const wardLabel = useWardLabel()
   const save = useSaveSmsRecipient()
   const errorText = useErrorText()
   const wardName = (id: number) => {
     const ward = wards.data?.features.find((w) => Number(w.id) === id)
-    return ward ? localized(ward.properties, 'name', language) : `#${id}`
+    return ward ? wardLabel(ward) : `#${id}`
   }
   const active = recipients.filter((r) => r.is_active).length
 
@@ -277,8 +278,8 @@ function RowButtons({
 
 function RecipientForm({ recipient, onDone }: { recipient?: SmsRecipient; onDone: (message: string) => void }) {
   const { t } = useTranslation()
-  const { language } = useLanguage()
-  const wards = useWards()
+  const wards = useStaffWards()
+  const wardLabel = useWardLabel()
   const save = useSaveSmsRecipient()
   const errorText = useErrorText()
   const [values, setValues] = useState<SmsRecipientFormValues>(recipient ? formFromRecipient(recipient) : emptySmsForm())
@@ -395,7 +396,7 @@ function RecipientForm({ recipient, onDone }: { recipient?: SmsRecipient; onDone
                       className="size-5 accent-brand"
                       onChange={() => set('wards', checked ? values.wards.filter((w) => w !== wardId) : [...values.wards, wardId])}
                     />
-                    {localized(ward.properties, 'name', language)}
+                    {wardLabel(ward)}
                   </label>
                 )
               })}

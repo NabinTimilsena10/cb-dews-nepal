@@ -26,16 +26,18 @@ import 'features/settings/settings_store.dart';
 
 /// Builds the whole app: settings, login, outbox, offline safety content, push. main.dart
 /// uses the real phone inputs; the on-phone integration tests pass a fake [location],
-/// [photos] and [phone] (so no real call or SMS is started), and [simulateReports] so their
-/// reports are labelled SIMULATED.
+/// [photos] and [phone] (so no real call or SMS is started), [simulateReports] so their
+/// reports are labelled SIMULATED, and [includeTestWards] so they can use the hidden TEST
+/// wards (Demo Ward A/B) like e2e_check does.
 Future<Widget> buildApp({
   LocationProvider? location,
   PhotoSource? photos,
   PhoneActions? phone,
   bool simulateReports = false,
+  bool includeTestWards = false,
 }) async {
   AppConfig.checkForRelease();
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, includeTestWards: includeTestWards);
   final prefs = await SharedPreferences.getInstance();
   final settings = SettingsStore(prefs);
 

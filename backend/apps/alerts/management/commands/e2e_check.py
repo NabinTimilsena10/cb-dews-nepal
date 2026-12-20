@@ -35,6 +35,8 @@ Everything it creates is SIMULATED. Afterwards, even if a step failed, its alert
 cancelled, its reports deleted and the simulated rain of Demo Ward A is deleted, unless
 --keep is given.
 Phones subscribed to Demo Ward A WILL get the test pushes; their titles say TEST/SIMULATED.
+Demo Ward A is a TEST ward, hidden from the public: the public endpoints are called with
+?include_test=true, and the check also confirms the test alert is NOT in the plain public list.
 
 The staff account comes from E2E_STAFF_PHONE and E2E_STAFF_PASSWORD (.env). It is created
 if missing (role AUTHORITY). The command refuses to run as any other account.
@@ -310,7 +312,7 @@ class Command(BaseCommand):
         self.report_action(report_id, "start-review", None, "UNDER_REVIEW")
         self.report_action(report_id, "verify", {"note": "e2e_check: SIMULATED, verified by the test account."}, "VERIFIED")
 
-        status, body = self.api("GET", "/api/reports/verified/", auth=False)
+        status, body = self.api("GET", "/api/reports/verified/?include_test=true", auth=False)
         feature = next((f for f in body.get("features", []) if f["id"] == report_id), None) if status == 200 else None
         keys = set(feature["properties"]) if feature else set()
         ok = feature is not None and feature["properties"]["is_simulated"] is True and keys == PUBLIC_REPORT_FIELDS
@@ -341,7 +343,7 @@ class Command(BaseCommand):
         count = reports.count()
         delete_reports(reports)
         self.record("PASS", "Clean-up: delete test reports", f"deleted {count} SIMULATED report(s) and photo(s)")
-        status, body = self.api("GET", "/api/reports/verified/", auth=False)
+        status, body = self.api("GET", "/api/reports/verified/?include_test=true", auth=False)
         listed = [f["id"] for f in body.get("features", [])] if status == 200 else []
         gone = status == 200 and not set(self.report_ids) & set(listed)
         self.record("PASS" if gone else "FAIL", "Reports gone from /api/reports/verified/", f"HTTP {status}")
@@ -380,12 +382,19 @@ class Command(BaseCommand):
 
     def check_listed(self, alert_id, should_be, raise_on_fail=True):
         """Is the alert in the PUBLIC active list? (no login, like the app and website)"""
-        status, body = self.api("GET", f"/api/alerts/active/?ward={self.ward.pk}", auth=False)
+        status, body = self.api("GET", f"/api/alerts/active/?ward={self.ward.pk}&include_test=true", auth=False)
         listed = status == 200 and alert_id in [a["id"] for a in body]
         step = f"#{alert_id} {'in' if should_be else 'gone from'} GET /api/alerts/active/"
         ok = status == 200 and listed == should_be
         if ok:
-            self.record("PASS", step, f"{len(body)} active alert(s) in {WARD_NAME}")
+            self.record("PASS", step, f"{len(body)} active alert(s) in {WARD_NAME} (asked with ?include_test=true)")
+            if should_be:
+                # Demo Ward A is a TEST ward: the public list without include_test must not show it.
+                status, body = self.api("GET", "/api/alerts/active/", auth=False)
+                hidden = status == 200 and alert_id not in [a["id"] for a in body]
+                step = f"#{alert_id} hidden from the plain public list (test ward)"
+                self.expect(hidden or not raise_on_fail, step, f"HTTP {status}, listed={not hidden}")
+                self.record("PASS" if hidden else "FAIL", step, "not in GET /api/alerts/active/" if hidden else "LISTED")
         elif raise_on_fail:
             self.expect(False, step, f"HTTP {status}, listed={listed}")
         else:

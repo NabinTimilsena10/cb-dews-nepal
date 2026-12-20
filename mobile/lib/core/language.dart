@@ -42,6 +42,12 @@ class AppStrings {
   String get demoWard => _ne ? 'डेमो (वास्तविक होइन)' : 'DEMO (not real)';
   String get save => _ne ? 'सुरक्षित गर्नुहोस्' : 'Save';
   String get pickAWard => _ne ? 'कम्तीमा एउटा वडा छान्नुहोस्।' : 'Choose at least one ward.';
+  String get wardsChanged => _ne
+      ? 'तपाईंले पहिले छानेको वडा अब सूचीमा छैन (परीक्षण वडा हटाइएका छन्)। कृपया आफ्नो वडा फेरि छान्नुहोस्।'
+      : 'A ward you chose before is no longer offered (the test wards were removed). Please choose your ward again.';
+  String boundarySource(String source, String licence) => _ne
+      ? 'वडा सीमा: $source ($licence)। खुला तथ्याङ्क, आधिकारिक नापी सीमा होइन।'
+      : 'Ward boundaries: $source ($licence). Open data, not an official survey boundary.';
   String get privacyNote => _ne
       ? 'हामी तपाईंले छानेका वडा मात्र राख्छौं, तपाईंको स्थान (GPS) होइन।'
       : 'We keep only the wards you choose, never your location (GPS).';
