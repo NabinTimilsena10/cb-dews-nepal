@@ -23,5 +23,5 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements/dev.t
 
 COPY . .
 
-# Development server. A production server will be added at deployment.
+# Development server. The demo profile (docker-compose.yml) runs gunicorn instead.
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]

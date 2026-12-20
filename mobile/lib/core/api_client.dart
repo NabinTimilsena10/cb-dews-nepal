@@ -20,6 +20,9 @@ class UploadFile {
 /// [accessToken]: when given, the request is sent as that logged-in user
 /// ("Authorization: Bearer ..."). Refreshing expired tokens is done by AuthSession.
 ///
+/// [baseUrl] is the server, e.g. "http://localhost:8000". It can be changed while the app
+/// runs (Settings > Advanced > Server address); every later request goes to the new one.
+///
 /// [includeTestWards]: only for the on-phone integration tests. Every GET then asks for the
 /// made-up TEST wards too (?include_test=true), which the server hides from everyone else.
 class ApiClient {
@@ -32,8 +35,12 @@ class ApiClient {
   })  : _baseUri = Uri.parse(baseUrl),
         _http = httpClient ?? http.Client();
 
-  final Uri _baseUri;
+  Uri _baseUri;
   final http.Client _http;
+
+  /// The server every request goes to, without a trailing "/".
+  String get baseUrl => _baseUri.toString().replaceFirst(RegExp(r'/+$'), '');
+  set baseUrl(String value) => _baseUri = Uri.parse(value);
   final Duration timeout;
 
   /// Photo uploads on a slow mobile network can take much longer than a normal request.

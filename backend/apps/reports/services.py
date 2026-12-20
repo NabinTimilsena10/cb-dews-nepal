@@ -6,7 +6,10 @@ nothing else changes a report's status.
                                      └──mark duplicate (note,──> DUPLICATE
                                           which report it repeats)
 
-VERIFIED, REJECTED and DUPLICATE are final. Every action is written to the audit log.
+VERIFIED, REJECTED and DUPLICATE are final for the normal review. The one exception: staff
+can WITHDRAW a verification that was a mistake (e.g. a developer's own test report):
+VERIFIED ──withdraw (note)──> REJECTED, only while no open alert was made from it
+(withdraw_verification). Every action is written to the audit log; earlier entries stay.
 When a report reaches one of these final statuses, the reporter's phones get a push
 (notifications/tasks.py), with the optional reporter_message: a short reply staff write for
 the citizen. The review note itself stays staff-only.
@@ -42,6 +45,9 @@ ALLOWED = {
     Status.REJECTED: set(),
     Status.DUPLICATE: set(),
 }
+
+# The one way back from a final status: withdraw_verification (staff mistakes only).
+WITHDRAW = {Status.VERIFIED: {Status.REJECTED}}
 
 # Who may review reports and make alerts from them (the same people who manage alerts).
 STAFF_ROLES = [User.Role.AUTHORITY, User.Role.ADMIN]
@@ -168,6 +174,26 @@ def mark_duplicate(report, user, note, duplicate_of, reporter_message=""):
     return report
 
 
+@transaction.atomic
+def withdraw_verification(report, user, note, reporter_message=""):
+    """Take back a verification made by mistake: VERIFIED -> REJECTED. It disappears from the
+    public map at once. A note (why) is required. Refused while an alert made from the report
+    is not CANCELLED: cancel that alert first, so nothing public still rests on the report.
+    The earlier verify entries stay in the audit log; this adds report.withdraw.
+    The message written to the reporter when it was verified is replaced (or removed)."""
+    if not (note or "").strip():
+        raise ReportError("A note is required to withdraw a verification.")
+    locked = _lock(report)
+    if locked.alert_id is not None and locked.alert.status != Alert.Status.CANCELLED:
+        raise ReportError(f"Alert #{locked.alert_id} was made from this report. Cancel that alert first.")
+    report = _change(report, user, Status.REJECTED, note, reporter_message, rules=WITHDRAW, new_reporter_message=True)
+    log_action(user, "report.withdraw", report, {
+        "from": Status.VERIFIED, "to": Status.REJECTED, "note": report.review_note,
+        "reporter_message": report.reporter_message,
+    })
+    return report
+
+
 def duplicate_hints(report):
     """Other reports of the same hazard within 300 m, observed within 6 hours before or after
     this one, nearest first, each with .distance (metres). A hint for staff, never automatic.
@@ -274,17 +300,18 @@ def create_draft_alert(report, user):
 
 def allowed_actions(report, user):
     """What this user may do with the report now: from "start_review", "verify", "reject",
-    "duplicate" and "create_alert". The dashboard shows only these buttons; the functions
-    above check every rule again when the action is done."""
+    "duplicate", "create_alert" and "withdraw". The dashboard shows only these buttons; the
+    functions above check every rule again when the action is done."""
     if user is None or not user.is_authenticated or user.role not in STAFF_ROLES:
         return []
     if report.status == Status.SUBMITTED:
         return ["start_review"]
     if report.status == Status.UNDER_REVIEW:
         return ["verify", "reject", "duplicate"]
-    if report.status == Status.VERIFIED and report.ward_id is not None:
-        if report.alert_id is None or report.alert.status == Alert.Status.CANCELLED:
-            return ["create_alert"]
+    if report.status == Status.VERIFIED:
+        if report.alert_id is not None and report.alert.status != Alert.Status.CANCELLED:
+            return []  # an open alert rests on it: no second alert, and no withdrawing
+        return (["create_alert"] if report.ward_id is not None else []) + ["withdraw"]
     return []
 
 
@@ -300,17 +327,20 @@ def _lock(report):
 NOTIFY_REPORTER = {Status.VERIFIED, Status.REJECTED, Status.DUPLICATE}
 
 
-def _change(report, user, new_status, note, reporter_message="", duplicate_of=None):
+def _change(report, user, new_status, note, reporter_message="", duplicate_of=None, rules=ALLOWED,
+            new_reporter_message=False):
+    """new_reporter_message: replace the message to the reporter even with an empty one (used by
+    withdraw, whose old message was written for the verification)."""
     report = _lock(report)
-    if new_status not in ALLOWED[report.status]:
+    if new_status not in rules.get(report.status, set()):
         raise ReportError(f"A report cannot go from {report.status} to {new_status}.")
     report.status = new_status
     report.reviewed_by = user
     report.reviewed_at = timezone.now()
     if note:
         report.review_note = note.strip()
-    if reporter_message and reporter_message.strip():
-        report.reporter_message = reporter_message.strip()
+    if new_reporter_message or (reporter_message and reporter_message.strip()):
+        report.reporter_message = (reporter_message or "").strip()
     if duplicate_of is not None:
         report.duplicate_of = duplicate_of
     report.save()

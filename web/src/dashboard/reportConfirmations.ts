@@ -38,11 +38,19 @@ export function reportConfirmationFor(action: ReportAction, detail: ReportDetail
         consequences: [
           t('dashboard.reportConfirm.verifyPublic'),
           t('dashboard.reportConfirm.verifyNoAlert'),
-          t('dashboard.reportConfirm.final'),
+          t('dashboard.reportConfirm.verifyFinal'),
         ],
         confirmLabel: t('dashboard.reportActions.verify'),
         needsReason: false,
         danger: false,
+      }
+    case 'withdraw':
+      return {
+        title: t('dashboard.reportConfirm.withdrawTitle'),
+        consequences: [t('dashboard.reportConfirm.withdrawText'), t('dashboard.reportConfirm.withdrawAudit')],
+        confirmLabel: t('dashboard.reportActions.withdraw'),
+        danger: true,
+        ...note,
       }
     case 'reject':
       return {

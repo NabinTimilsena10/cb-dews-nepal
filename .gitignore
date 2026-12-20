@@ -59,3 +59,8 @@ local.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Laptop-over-Wi-Fi demo (scripts/demo-start.ps1) ---
+# The website built for the demo, and the QR code image with this laptop's address.
+/web/dist-demo/
+/demo-out/

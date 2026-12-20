@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services") // uses google-services.json (not in Git)
+}
+
+// The "lanDemo" release APK is signed with a DEMO key that is kept outside the repository,
+// in your user folder (never committed): ~/.cbdews/demo-signing.properties holds
+// storeFile (full path to the .jks), storePassword, keyAlias and keyPassword.
+// See docs/demo-runbook.md. It is only for installing the demo on phones by hand,
+// never for Google Play.
+val demoSigningFile = file("${System.getProperty("user.home")}/.cbdews/demo-signing.properties")
+val demoSigning = Properties().apply {
+    if (demoSigningFile.exists()) demoSigningFile.inputStream().use { load(it) }
 }
 
 android {
@@ -33,11 +45,51 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+    signingConfigs {
+        if (demoSigningFile.exists()) {
+            create("demo") {
+                storeFile = file(demoSigning.getProperty("storeFile"))
+                storePassword = demoSigning.getProperty("storePassword")
+                keyAlias = demoSigning.getProperty("keyAlias")
+                keyPassword = demoSigning.getProperty("keyPassword")
+            }
+        }
+    }
+
+    // Two builds of the same app (same application id, so push keeps working with the one
+    // google-services.json; installing one replaces the other on a phone):
+    //   standard - the normal app. Release builds talk to the server over HTTPS only.
+    //   lanDemo  - ONLY for the laptop-over-Wi-Fi demo: may use plain http:// to a local
+    //              network address (src/lanDemo/res/xml/network_security_config.xml), shows
+    //              "LAN demo build" in Settings and "CB-DEWS LAN demo" under its icon.
+    // Build it with: flutter build apk --release --flavor lanDemo
+    flavorDimensions += "build"
+    productFlavors {
+        create("standard") {
+            dimension = "build"
+            manifestPlaceholders["appLabel"] = "CB-DEWS Nepal"
+            // TODO: a real release key for the standard build. Debug keys for now, so
+            // `flutter run --release` works (as before).
             signingConfig = signingConfigs.getByName("debug")
+        }
+        create("lanDemo") {
+            dimension = "build"
+            manifestPlaceholders["appLabel"] = "CB-DEWS LAN demo"
+            versionNameSuffix = "-lan-demo"
+            signingConfig = signingConfigs.findByName("demo")
+        }
+    }
+}
+
+// A clear message instead of an unsigned APK when the demo key is missing.
+tasks.configureEach {
+    if (name == "preLanDemoReleaseBuild") {
+        doFirst {
+            if (!demoSigningFile.exists()) {
+                throw GradleException(
+                    "The LAN demo key is missing: create ${demoSigningFile.path} (see docs/demo-runbook.md).",
+                )
+            }
         }
     }
 }

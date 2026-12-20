@@ -221,6 +221,29 @@ def test_create_alert_through_the_api(api, login_as, make_report, ward_a):
     assert api.post(f"/api/reports/{report.pk}/create-alert/").status_code == 400  # only once
 
 
+def test_withdraw_through_the_api_removes_it_from_the_public_map(api, login_as, make_report):
+    report = make_report("VERIFIED")
+    assert [f["id"] for f in api.get("/api/reports/verified/").json()["features"]] == [report.pk]
+    login_as("AUTHORITY")
+    base = f"/api/reports/{report.pk}"
+    assert "withdraw" in api.get(f"{base}/").json()["allowed_actions"]
+
+    response = api.post(f"{base}/withdraw/", {"note": ""}, format="json")
+    assert response.status_code == 400 and "note" in response.json()
+    body = api.post(f"{base}/withdraw/", {"note": "Developer test, not a real hazard"}, format="json").json()
+    assert body["report"]["status"] == "REJECTED"
+    assert api.post(f"{base}/withdraw/", {"note": "Again."}, format="json").status_code == 400  # only once
+
+    api.force_authenticate(None)
+    assert api.get("/api/reports/verified/").json()["features"] == []
+
+
+def test_coordinators_cannot_withdraw(api, login_as, make_report):
+    report = make_report("VERIFIED")
+    login_as("COORDINATOR")
+    assert api.post(f"/api/reports/{report.pk}/withdraw/", {"note": "x"}, format="json").status_code == 403
+
+
 # --- Public verified reports ---
 
 

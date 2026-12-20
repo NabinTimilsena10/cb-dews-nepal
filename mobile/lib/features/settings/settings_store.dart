@@ -27,6 +27,7 @@ class SettingsStore {
   static const _registrationKey = 'push.last_registration';
   static const _registeredAtKey = 'push.last_registered_at';
   static const _permissionExplainedKey = 'push.permission_explained';
+  static const _serverAddressKey = 'settings.server_address';
 
   /// The saved settings, or null on first launch (then the setup screen is shown).
   UserSettings? load() {
@@ -45,6 +46,17 @@ class SettingsStore {
     await _prefs.setString(_languageKey, settings.language.name);
     await _prefs.setStringList(_wardsKey, [for (final id in settings.wardIds) '$id']);
   }
+
+  // --- Server address (Settings > Advanced) ---
+
+  /// The server chosen by the user, or null for the app's built-in default. It is only an
+  /// address, e.g. "http://192.168.1.95"; it is checked again at every start
+  /// (ServerSettings.startAddress), because a different build may accept different addresses.
+  String? get serverAddress => _prefs.getString(_serverAddressKey);
+
+  Future<void> setServerAddress(String? address) => address == null
+      ? _prefs.remove(_serverAddressKey)
+      : _prefs.setString(_serverAddressKey, address);
 
   // --- Push registration bookkeeping (used by DeviceRegistrar) ---
 

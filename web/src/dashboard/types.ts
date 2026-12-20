@@ -184,7 +184,7 @@ export interface AlertInput {
 
 export type ReportStatus = 'SUBMITTED' | 'UNDER_REVIEW' | 'VERIFIED' | 'REJECTED' | 'DUPLICATE'
 /** What the backend says the user may do now (services.allowed_actions). */
-export type ReportAction = 'start_review' | 'verify' | 'reject' | 'duplicate' | 'create_alert'
+export type ReportAction = 'start_review' | 'verify' | 'reject' | 'duplicate' | 'withdraw' | 'create_alert'
 /** The actions that change the report's status (create_alert makes an alert instead). */
 export type ReportStatusAction = Exclude<ReportAction, 'create_alert'>
 

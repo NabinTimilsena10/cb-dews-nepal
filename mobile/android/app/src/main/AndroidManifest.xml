@@ -10,9 +10,11 @@
 
     <!-- networkSecurityConfig: release and profile builds allow HTTPS only.
          Debug builds use src/debug/res/xml/network_security_config.xml instead,
-         which also allows plain HTTP to localhost (for adb reverse). -->
+         which also allows plain HTTP to localhost (for adb reverse).
+         The lanDemo flavour uses src/lanDemo/res/xml/network_security_config.xml.
+         appLabel: the name under the icon, set per flavour in build.gradle.kts. -->
     <application
-        android:label="CB-DEWS Nepal"
+        android:label="${appLabel}"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/backup_rules"

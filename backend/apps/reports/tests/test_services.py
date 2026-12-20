@@ -162,9 +162,71 @@ def test_allowed_actions(make_report, officer):
     assert services.allowed_actions(make_report(), officer) == ["start_review"]
     assert services.allowed_actions(make_report(), coordinator) == []  # read-only
     assert services.allowed_actions(make_report("UNDER_REVIEW"), officer) == ["verify", "reject", "duplicate"]
-    assert services.allowed_actions(make_report("VERIFIED"), officer) == ["create_alert"]
-    assert services.allowed_actions(make_report("VERIFIED", place=OUTSIDE), officer) == []
+    assert services.allowed_actions(make_report("VERIFIED"), officer) == ["create_alert", "withdraw"]
+    assert services.allowed_actions(make_report("VERIFIED", place=OUTSIDE), officer) == ["withdraw"]
+    assert services.allowed_actions(make_report("VERIFIED"), coordinator) == []
     assert services.allowed_actions(make_report("REJECTED"), officer) == []
+
+
+# --- Withdrawing a verification made by mistake ---
+
+
+def test_withdraw_takes_back_a_verification(make_report, officer):
+    report = make_report("VERIFIED", place=OUTSIDE)
+    report.reporter_message = "Help is on the way."  # written for the verification
+    report.save(update_fields=["reporter_message"])
+
+    report = services.withdraw_verification(report, officer, "Developer test, not a real hazard")
+
+    assert (report.status, report.review_note, report.reviewed_by) == (
+        "REJECTED", "Developer test, not a real hazard", officer)
+    assert report.reporter_message == ""  # the old reply no longer fits
+    # The whole history is kept; the withdrawal is one more entry.
+    assert actions(report) == ["report.submit", "report.start_review", "report.verify", "report.withdraw"]
+    entry = AuditLog.objects.get(action="report.withdraw")
+    assert entry.actor == officer
+    assert entry.details == {"from": "VERIFIED", "to": "REJECTED", "note": "Developer test, not a real hazard",
+                             "reporter_message": ""}
+
+
+def test_withdraw_can_send_a_new_message_to_the_reporter(make_report, officer):
+    report = services.withdraw_verification(make_report("VERIFIED"), officer, "Mistake.", "Sorry, this was verified by mistake.")
+    assert report.reporter_message == "Sorry, this was verified by mistake."
+
+
+@pytest.mark.parametrize("note", ["", "   ", None])
+def test_withdraw_needs_a_note(make_report, officer, note):
+    report = make_report("VERIFIED")
+    with pytest.raises(ReportError, match="note is required"):
+        services.withdraw_verification(report, officer, note)
+    report.refresh_from_db()
+    assert report.status == "VERIFIED"
+
+
+@pytest.mark.parametrize("status", ["SUBMITTED", "UNDER_REVIEW", "REJECTED"])
+def test_only_verified_reports_can_be_withdrawn(make_report, officer, status):
+    with pytest.raises(ReportError, match=f"cannot go from {status} to REJECTED"):
+        services.withdraw_verification(make_report(status), officer, "x")
+
+
+def test_withdraw_waits_until_the_alert_made_from_it_is_cancelled(make_report, officer):
+    report = make_report("VERIFIED")
+    alert = services.create_draft_alert(report, officer)
+    report.refresh_from_db()
+    assert services.allowed_actions(report, officer) == []
+    with pytest.raises(ReportError, match=f"Alert #{alert.pk} was made from this report"):
+        services.withdraw_verification(report, officer, "Mistake.")
+
+    alert_services.cancel_alert(alert, officer, "Report verified by mistake.")
+    report.refresh_from_db()
+    assert services.allowed_actions(report, officer) == ["create_alert", "withdraw"]
+    assert services.withdraw_verification(report, officer, "Mistake.").status == "REJECTED"
+
+
+def test_the_normal_review_still_treats_verified_as_final(make_report, officer):
+    # Only withdraw_verification may leave VERIFIED; reject_report still may not.
+    with pytest.raises(ReportError, match="cannot go from VERIFIED"):
+        services.reject_report(make_report("VERIFIED"), officer, "No.")
 
 
 # --- Duplicate hints (PostGIS distance query) ---

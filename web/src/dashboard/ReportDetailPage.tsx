@@ -1,4 +1,4 @@
-import { ArrowLeft, BellPlus, Copy, MapPinOff, Phone, SearchCheck, ShieldCheck, UserRound, XCircle, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BellPlus, Copy, MapPinOff, Phone, SearchCheck, ShieldCheck, Undo2, UserRound, XCircle, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -122,6 +122,8 @@ const ACTION_BUTTONS: { key: ReportAction; icon: LucideIcon; variant: 'default' 
   { key: 'reject', icon: XCircle, variant: 'outline' },
   { key: 'duplicate', icon: Copy, variant: 'outline' },
   { key: 'create_alert', icon: BellPlus, variant: 'default' },
+  // A verification made by mistake (e.g. a developer's own test report).
+  { key: 'withdraw', icon: Undo2, variant: 'outline' },
 ]
 
 /** The open dialog: which action, the "duplicate of" number typed so far, the message to the
@@ -212,7 +214,7 @@ function Actions({
           <Button
             key={key}
             variant={variant}
-            className={key === 'reject' ? 'border-destructive text-destructive hover:bg-red-50' : undefined}
+            className={key === 'reject' || key === 'withdraw' ? 'border-destructive text-destructive hover:bg-red-50' : undefined}
             onClick={() => {
               setOriginalError(false)
               openDialog(key, key === 'duplicate' && detail.duplicate_hints[0] ? String(detail.duplicate_hints[0].id) : '')
@@ -251,7 +253,7 @@ function Actions({
               />
             </Field>
           )}
-          {(open === 'verify' || open === 'reject' || open === 'duplicate') && (
+          {(open === 'verify' || open === 'reject' || open === 'duplicate' || open === 'withdraw') && (
             <Field id="reporter-message" label={t('dashboard.reportConfirm.reporterMessage')} hint={t('dashboard.reportConfirm.reporterMessageHint')}>
               <Textarea
                 id="reporter-message"

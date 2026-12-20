@@ -26,6 +26,8 @@ dependencies:
   connectivity_plus: ^7.3.2
   path_provider: ^2.1.7
   url_launcher: ^6.3.3
+  # Settings > Advanced > Scan QR code: reads the demo server's address with the camera.
+  mobile_scanner: ^7.5.1
 
 dev_dependencies:
   flutter_test:
@@ -36,6 +38,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Android build flavours (android/app/build.gradle.kts). "flutter run" and "flutter build"
+  # use "standard" unless --flavor lanDemo is given (the laptop-over-Wi-Fi demo build).
+  default-flavor: standard
 
   # The verified national emergency numbers, for when the app has never been online.
   assets:

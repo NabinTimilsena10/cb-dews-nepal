@@ -9,7 +9,7 @@ Public (no login):    GET  /api/reports/verified/       (GeoJSON, verified in th
 Dashboard readers     GET  /api/reports/                (filters below)
 (COORDINATOR,         GET  /api/reports/<id>/           (detail with photos and duplicate hints)
 AUTHORITY, ADMIN)
-AUTHORITY or ADMIN:   POST /api/reports/<id>/start-review/ | verify/ | reject/ | mark-duplicate/
+AUTHORITY or ADMIN:   POST /api/reports/<id>/start-review/ | verify/ | reject/ | mark-duplicate/ | withdraw/
                       POST /api/reports/<id>/create-alert/   (a DRAFT alert; never published here)
 
 The views only check who is asking and translate errors; the rules are in services.py.
@@ -194,6 +194,15 @@ class HazardReportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
             body["reporter_message"],
         )
         return self.respond(report)
+
+    @extend_schema(request=RequiredNoteSerializer, responses={200: OpenApiResponse(description="The report detail")})
+    @action(detail=True, methods=["post"])
+    def withdraw(self, request, pk=None):
+        """Take back a verification made by mistake: VERIFIED -> REJECTED (note required)."""
+        body = self.body(RequiredNoteSerializer)
+        return self.respond(
+            self.run(services.withdraw_verification, self.get_object(), request.user, body["note"], body["reporter_message"])
+        )
 
     @extend_schema(request=None, responses={201: StaffAlertSerializer})
     @action(detail=True, methods=["post"], url_path="create-alert")

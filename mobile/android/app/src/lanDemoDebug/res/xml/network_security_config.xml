@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "flutter run --flavor lanDemo" (debug): the same as the lanDemo release build.
+     Needed because src/debug/ (localhost only) would otherwise win over src/lanDemo/. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

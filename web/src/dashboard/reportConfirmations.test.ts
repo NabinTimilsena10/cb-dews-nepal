@@ -49,6 +49,20 @@ describe('report confirmations', () => {
     expect(verify.consequences[1]).toBe('No alert is sent. You can create a draft alert afterwards.')
   })
 
+  it('withdraw needs a note, is marked dangerous and says it leaves the public map', () => {
+    const c = reportConfirmationFor('withdraw', detail(), 'en', t)
+    expect(c.needsReason).toBe(true)
+    expect(c.danger).toBe(true)
+    expect(c.confirmLabel).toBe('Withdraw verification')
+    expect(c.consequences[0]).toContain('leaves the public map at once')
+    expect(c.consequences[1]).toContain('stays in the audit log')
+  })
+
+  it('verify no longer claims it can never be changed', () => {
+    const verify = reportConfirmationFor('verify', detail(), 'en', t)
+    expect(verify.consequences[2]).toContain('can the verification be withdrawn later')
+  })
+
   it('create alert names the ward and the true source', () => {
     expect(reportConfirmationFor('create_alert', detail(), 'en', t).consequences[0]).toBe(
       'A DRAFT alert is made for Demo Ward A, with the source "Community report". Nothing is sent.',

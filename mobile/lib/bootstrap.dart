@@ -22,6 +22,7 @@ import 'features/reports/outbox_sender.dart';
 import 'features/reports/photo_processor.dart';
 import 'features/reports/reporting_services.dart';
 import 'features/reports/reports_repository.dart';
+import 'features/settings/server_settings.dart';
 import 'features/settings/settings_store.dart';
 
 /// Builds the whole app: settings, login, outbox, offline safety content, push. main.dart
@@ -37,9 +38,21 @@ Future<Widget> buildApp({
   bool includeTestWards = false,
 }) async {
   AppConfig.checkForRelease();
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, includeTestWards: includeTestWards);
   final prefs = await SharedPreferences.getInstance();
   final settings = SettingsStore(prefs);
+  // The server chosen in Settings > Advanced, if this build accepts it; otherwise the default.
+  final policy = AppConfig.serverPolicy;
+  final api = ApiClient(
+    baseUrl: ServerSettings.startAddress(settings, policy, AppConfig.apiBaseUrl),
+    includeTestWards: includeTestWards,
+  );
+  final server = ServerSettings(
+    api: api,
+    store: settings,
+    policy: policy,
+    defaultAddress: AppConfig.apiBaseUrl,
+    isLanDemo: AppConfig.isLanDemo,
+  );
 
   final auth = AuthSession(api, TokenStore(FlutterSecureStore(), prefs));
   await auth.restore(); // notices a login lost after a reinstall or restore
@@ -86,6 +99,7 @@ Future<Widget> buildApp({
     content: content,
     phone: phone,
     location: reporting.location,
+    server: server,
   );
 }
 

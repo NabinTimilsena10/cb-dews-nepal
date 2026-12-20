@@ -23,6 +23,7 @@ import 'features/safety/contacts_screen.dart';
 import 'features/safety/guidelines_screen.dart';
 import 'features/safety/safety_strings.dart';
 import 'features/safety/sos.dart';
+import 'features/settings/server_settings.dart';
 import 'features/settings/settings_store.dart';
 import 'features/settings/setup_screen.dart';
 import 'home_shell.dart';
@@ -45,6 +46,7 @@ class CbDewsApp extends StatefulWidget {
     this.content,
     this.phone,
     this.location,
+    this.server,
     this.showMaps = true,
   });
 
@@ -66,6 +68,9 @@ class CbDewsApp extends StatefulWidget {
 
   /// GPS for SOS "share my location" and sorting centres. Default: the reporting GPS.
   final LocationProvider? location;
+
+  /// The server address setting (Settings > Advanced). Null hides it (e.g. in tests).
+  final ServerSettings? server;
 
   /// False in widget tests (maps load tiles from the internet).
   final bool showMaps;
@@ -106,6 +111,12 @@ class _CbDewsAppState extends State<CbDewsApp> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellIfLoginWasLost());
     }
 
+    final server = widget.server;
+    if (server != null) {
+      server.beforeChange = _beforeServerChange;
+      server.addListener(_onServerChanged);
+    }
+
     final push = widget.push;
     if (push == null) return;
     push.onOpenAlert = (alertId) {
@@ -133,6 +144,8 @@ class _CbDewsAppState extends State<CbDewsApp> {
 
   @override
   void dispose() {
+    widget.server?.removeListener(_onServerChanged);
+    widget.server?.beforeChange = null;
     widget.reporting?.auth.removeListener(_onAuthChanged);
     widget.reporting?.sender.removeListener(_onOutboxChanged);
     _refreshAlerts.dispose();
@@ -152,12 +165,13 @@ class _CbDewsAppState extends State<CbDewsApp> {
       navigatorKey: _navigator,
       scaffoldMessengerKey: _messenger,
       home: settings == null
-          ? SetupScreen(repository: widget.alertsRepository, onSaved: _finishFirstSetup)
+          ? SetupScreen(repository: widget.alertsRepository, onSaved: _finishFirstSetup, server: widget.server)
           : _chooseWardsAgain
               ? SetupScreen(
                   repository: widget.alertsRepository,
                   initial: settings.copyWith(wardIds: []),
                   notice: AppStrings(settings.language).wardsChanged,
+                  server: widget.server,
                   onSaved: (chosen) async {
                     await _save(chosen);
                     if (mounted) setState(() => _chooseWardsAgain = false);
@@ -458,12 +472,34 @@ class _CbDewsAppState extends State<CbDewsApp> {
       builder: (_) => SetupScreen(
         repository: widget.alertsRepository,
         initial: _settings,
+        server: widget.server,
         onSaved: (settings) {
           _navigator.currentState?.pop();
           _save(settings);
         },
       ),
     ));
+  }
+
+  // --- Server address (Settings > Advanced) ---
+
+  /// Before switching servers: log out on the OLD server (the login, and the link between
+  /// this phone and the account, belong to it). Works offline too: then only on the phone.
+  Future<void> _beforeServerChange() async {
+    final auth = widget.reporting?.auth;
+    if (auth == null || !auth.isLoggedIn) return;
+    await auth.logout(beforeLogout: widget.push?.unlinkAccount);
+  }
+
+  /// After switching: register this phone for push with the new server, and load alerts,
+  /// safety content and wards from it.
+  Future<void> _onServerChanged() async {
+    await widget.settingsStore.clearLastRegistration(); // the new server has not seen this phone yet
+    await widget.push?.resync();
+    widget.content?.refresh();
+    _refreshAlerts.request();
+    _refreshReports.request();
+    await _checkSavedWards();
   }
 
   void _openAlert(int alertId) {

@@ -41,4 +41,15 @@ void main() {
     await store.setPermissionExplained();
     expect(store.permissionExplained, isTrue);
   });
+
+  test('server address: none by default, saved, and cleared again', () async {
+    final store = await storeWith();
+    expect(store.serverAddress, isNull);
+
+    await store.setServerAddress('http://192.168.1.95');
+    expect((await SettingsStore.open()).serverAddress, 'http://192.168.1.95'); // survives a restart
+
+    await store.setServerAddress(null);
+    expect(store.serverAddress, isNull);
+  });
 }

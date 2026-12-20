@@ -195,6 +195,7 @@ const REPORT_PATHS: Record<ReportStatusAction, string> = {
   verify: 'verify',
   reject: 'reject',
   duplicate: 'mark-duplicate',
+  withdraw: 'withdraw',
 }
 
 export function useReportAction(id: number) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LAN DEMO BUILD ONLY (flavour lanDemo; replaces src/main/res/xml/network_security_config.xml).
+     The laptop-over-Wi-Fi demo server has no domain name, so no HTTPS certificate: this build
+     may use plain HTTP. Android cannot limit this to "local network addresses", so the app
+     itself refuses an http:// server address that is not a local network address
+     (lib/core/server_address.dart). The standard build never allows plain HTTP in release. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
