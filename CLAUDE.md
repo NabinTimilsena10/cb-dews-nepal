@@ -24,7 +24,9 @@ and never presents unverified data as official.
 - D5 Threshold-generated alerts are created as DRAFT; an authority must approve before dispatch.
 - D6 SOS = personal safety only (dial emergency number; SMS own location to own contacts from the phone). Not sent to authorities.
 - D7 Nepali + English (ne/en) content from the start.
-- D8 Privacy: store users' subscribed wards, not continuous GPS. GPS captured only when submitting a report.
+- D8 Privacy: store users' subscribed wards, never continuous GPS tracking. The phone may read GPS once, on the
+  phone only, for sorting evacuation centres by distance and for the SOS "share my location by SMS". Only hazard
+  reports send a location to our server; a location is never stored on the server except in a report.
 - D9 Build a thin end-to-end slice first (admin creates alert -> push -> phone shows it), then deepen each layer.
 
 ## Roles

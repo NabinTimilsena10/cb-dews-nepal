@@ -54,6 +54,16 @@ export function formatDateTime(iso: string, language: Language): string {
   }).format(new Date(iso))
 }
 
+/** A calendar date from the API ("2026-12-20") -> "20 Dec 2026" or "२० डिसेम्बर २०२६".
+ * Read as a plain date, so no time zone can move it to the day before. */
+export function formatDate(date: string, language: Language): string {
+  const [year, month, day] = date.split('-').map(Number)
+  if (language === 'ne') return toDevanagariDigits(`${day} ${NE_MONTHS[month - 1]} ${year}`)
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(
+    new Date(Date.UTC(year, month - 1, day)),
+  )
+}
+
 /** e.g. "5 minutes ago" / "५ मिनेट अघि", "in 3 hours" / "३ घण्टापछि" */
 export function formatRelative(iso: string, language: Language, now: Date = new Date()): string {
   const seconds = (new Date(iso).getTime() - now.getTime()) / 1000

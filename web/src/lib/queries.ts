@@ -5,7 +5,15 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ApiError, getJson } from './api'
-import type { Alert, CentreCollection, CurrentRisk, VerifiedReportCollection, WardCollection } from './types'
+import type {
+  Alert,
+  CentreCollection,
+  CurrentRisk,
+  EmergencyContact,
+  SafetyGuideline,
+  VerifiedReportCollection,
+  WardCollection,
+} from './types'
 
 const ONE_MINUTE = 60_000
 
@@ -58,5 +66,22 @@ export function useVerifiedReports() {
     queryKey: ['reports', 'verified'],
     queryFn: ({ signal }) => getJson<VerifiedReportCollection>('/api/reports/verified/', signal),
     refetchInterval: ONE_MINUTE,
+  })
+}
+
+/** Emergency numbers change rarely (an admin edits them). */
+export function useContacts() {
+  return useQuery({
+    queryKey: ['contacts'],
+    queryFn: ({ signal }) => getJson<EmergencyContact[]>('/api/contacts/', signal),
+    staleTime: 10 * ONE_MINUTE,
+  })
+}
+
+export function useGuidelines() {
+  return useQuery({
+    queryKey: ['guidelines'],
+    queryFn: ({ signal }) => getJson<SafetyGuideline[]>('/api/guidelines/', signal),
+    staleTime: 10 * ONE_MINUTE,
   })
 }

@@ -43,7 +43,7 @@ function Header() {
   const { language, setLanguage } = useLanguage()
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      'rounded-md px-3 py-2 font-semibold text-white no-underline hover:bg-white/15 hover:no-underline',
+      'block rounded-md px-3 py-2 font-semibold whitespace-nowrap text-white no-underline hover:bg-white/15 hover:no-underline',
       isActive && 'bg-white/20 underline decoration-2 underline-offset-8',
     )
 
@@ -57,31 +57,40 @@ function Header() {
             <span className="text-xs text-white/85">{t('app.tagline')}</span>
           </span>
         </Link>
-        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
-          <nav aria-label={t('nav.label')}>
-            <ul className="flex items-center gap-1">
-              <li>
-                <NavLink to="/" end className={navClass}>
-                  {t('nav.home')}
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/map" className={navClass}>
-                  {t('nav.map')}
-                </NavLink>
-              </li>
-            </ul>
-          </nav>
-          <Button
-            variant="ghost"
-            className="border border-white/60 text-white"
-            aria-label={t('nav.switchLanguage')}
-            onClick={() => setLanguage(language === 'en' ? 'ne' : 'en')}
-          >
-            <Languages aria-hidden="true" />
-            <span lang={language === 'en' ? 'ne' : 'en'}>{t('nav.otherLanguage')}</span>
-          </Button>
-        </div>
+        {/* Phones: logo and language on the first row, the links on their own row below. */}
+        <nav aria-label={t('nav.label')} className="order-3 w-full lg:order-2 lg:ml-auto lg:w-auto">
+          <ul className="flex flex-wrap items-center gap-1">
+            <li>
+              <NavLink to="/" end className={navClass}>
+                {t('nav.home')}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/map" className={navClass}>
+                {t('nav.map')}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/safety" className={navClass}>
+                {t('nav.safety')}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/contacts" className={navClass}>
+                {t('nav.contacts')}
+              </NavLink>
+            </li>
+          </ul>
+        </nav>
+        <Button
+          variant="ghost"
+          className="order-2 border border-white/60 text-white lg:order-3"
+          aria-label={t('nav.switchLanguage')}
+          onClick={() => setLanguage(language === 'en' ? 'ne' : 'en')}
+        >
+          <Languages aria-hidden="true" />
+          <span lang={language === 'en' ? 'ne' : 'en'}>{t('nav.otherLanguage')}</span>
+        </Button>
       </div>
     </header>
   )
@@ -94,6 +103,20 @@ function Footer() {
       <div className="container-page flex flex-col gap-2 py-6 text-sm">
         <p className="text-base font-semibold">{t('footer.complement')}</p>
         <p>{t('footer.prototype')}</p>
+        <nav aria-label={t('nav.footerLabel')}>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+            <li>
+              <Link to="/safety" className="text-sky-300">
+                {t('nav.safety')}
+              </Link>
+            </li>
+            <li>
+              <Link to="/contacts" className="text-sky-300">
+                {t('nav.contacts')}
+              </Link>
+            </li>
+          </ul>
+        </nav>
         <p>
           <Link to="/login" className="text-sky-300">
             {t('auth.staffLogin')}

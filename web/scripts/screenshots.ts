@@ -4,6 +4,7 @@
  *   npm run dev                       (in another terminal; backend running too)
  *   npm run screenshots               -> docs/screenshots/web/*.png
  *   npm run screenshots -- 12         (use alert #12 for the detail page)
+ *   npm run screenshots -- --only=safety,contacts
  *   npm run screenshots -- --only=home --state=high
  *                                     (only the home page, saved as home-high-*.png)
  *
@@ -59,6 +60,9 @@ async function main() {
   let pages: [string, string][] = [
     ['home', '/'],
     ['map', '/map'],
+    ['safety', '/safety'],
+    ['safety-landslide', '/safety?hazard=LANDSLIDE'],
+    ['contacts', '/contacts'],
   ]
   if (!only || only.includes('alert-detail')) {
     const alertId = givenId ?? (await firstActiveAlertId())
@@ -77,7 +81,8 @@ async function main() {
         await context.addInitScript((lang) => localStorage.setItem('cbdews.language', lang), language)
         const page = await context.newPage()
         for (const [name, path] of pages) {
-          if (language === 'ne' && name !== 'home') continue // one Nepali page per size is enough
+          // Nepali: the home page and the safety pages (their texts are the point of those pages).
+          if (language === 'ne' && !['home', 'safety', 'contacts'].includes(name)) continue
           await page.goto(WEB + path)
           await settle(page)
           const file = `${OUT}${name}${suffix}${language === 'ne' ? '-ne' : ''}-${sizeName}.png`

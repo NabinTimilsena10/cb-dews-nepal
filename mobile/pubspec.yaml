@@ -25,6 +25,7 @@ dependencies:
   latlong2: ^0.10.1
   connectivity_plus: ^7.3.2
   path_provider: ^2.1.7
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -35,6 +36,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # The verified national emergency numbers, for when the app has never been online.
+  assets:
+    - assets/offline/built_in_contacts.json
 
   # Bundled so Nepali (Devanagari) text renders the same on every phone, even offline.
   # Licence: assets/fonts/OFL.txt (SIL Open Font License 1.1).

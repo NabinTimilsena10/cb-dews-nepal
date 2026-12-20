@@ -30,6 +30,7 @@ class ActiveAlertsScreen extends StatefulWidget {
     this.refreshSignal,
     this.floatingActionButton,
     this.extraActions = const [],
+    this.leading,
   });
 
   final AlertsRepository repository;
@@ -50,6 +51,9 @@ class ActiveAlertsScreen extends StatefulWidget {
 
   /// Extra app bar buttons, e.g. the account menu.
   final List<Widget> extraActions;
+
+  /// Shown at the left of the app bar, e.g. the SOS button.
+  final Widget? leading;
 
   @override
   State<ActiveAlertsScreen> createState() => _ActiveAlertsScreenState();
@@ -147,6 +151,7 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
     final strings = AppStrings(widget.language);
     return Scaffold(
       appBar: AppBar(
+        leading: widget.leading,
         title: Text(strings.activeAlerts),
         actions: [
           LanguageToggle(

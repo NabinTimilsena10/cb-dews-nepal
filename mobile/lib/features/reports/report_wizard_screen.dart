@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/language.dart';
+import '../offline/offline_bundle.dart';
+import '../safety/safety_strings.dart';
 import 'location_step.dart';
 import 'outbox.dart';
 import 'outbox_sender.dart';
@@ -25,10 +27,14 @@ enum WizardOutcome {
 ///   1 hazard type  2 short description  3 location  4 photos (optional)  5 check and send
 /// Closes with a WizardOutcome, or null if the user left without sending.
 class ReportWizardScreen extends StatefulWidget {
-  const ReportWizardScreen({super.key, required this.services, required this.language});
+  const ReportWizardScreen({super.key, required this.services, required this.language, this.police});
 
   final ReportingServices services;
   final AppLanguage language;
+
+  /// The police number from the emergency contacts data, for "If lives are in danger,
+  /// call 100 first". Null: the note names no number.
+  final EmergencyContact? police;
 
   @override
   State<ReportWizardScreen> createState() => _ReportWizardScreenState();
@@ -54,6 +60,7 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
   final DateTime _observedAt = DateTime.now();
 
   ReportStrings get _s => ReportStrings(widget.language);
+  String get _emergencyNote => SafetyStrings(widget.language).emergencyNote(widget.police);
 
   @override
   void dispose() {
@@ -164,7 +171,7 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
               ),
             ),
           const SizedBox(height: 8),
-          Text(_s.emergencyNote, style: Theme.of(context).textTheme.bodySmall),
+          Text(_emergencyNote, style: Theme.of(context).textTheme.bodySmall),
         ],
       );
 
@@ -305,7 +312,7 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
         const Divider(),
         _PrivacyLine(text: s.photosPrivacy),
         const SizedBox(height: 8),
-        Text(s.emergencyNote, style: Theme.of(context).textTheme.bodySmall),
+        Text(_emergencyNote, style: Theme.of(context).textTheme.bodySmall),
         if (_serverErrors.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(

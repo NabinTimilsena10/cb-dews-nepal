@@ -33,11 +33,17 @@ class LocationFailure implements Exception {
   String toString() => 'LocationFailure: $problem';
 }
 
-/// The phone's location, read only while the user is making a report (privacy decision D8:
-/// no tracking). The app asks for "while using the app" permission only.
+/// The phone's location, read only at a moment the user is using it (privacy decision D8:
+/// no tracking): making a report, sorting evacuation centres by distance, or SOS
+/// "share my location by SMS". The reading stays on the phone unless it is part of a
+/// report. The app asks for "while using the app" permission only.
 abstract class LocationProvider {
   /// Ask for permission if needed, then take one reading. Throws LocationFailure.
   Future<GpsFix> currentFix();
+
+  /// One reading, but only if location is on and already allowed: never asks, never
+  /// throws. Null otherwise (e.g. to sort centres by distance only when that is allowed).
+  Future<GpsFix?> fixIfAllowed();
 
   /// Open the phone's settings page that can fix [problem].
   Future<void> openSettings(LocationProblem problem);
@@ -62,6 +68,18 @@ class GeolocatorLocationProvider implements LocationProvider {
       final last = await Geolocator.getLastKnownPosition();
       if (last == null) throw const LocationFailure(LocationProblem.timeout);
       return GpsFix(latitude: last.latitude, longitude: last.longitude, accuracyM: last.accuracy);
+    }
+  }
+
+  @override
+  Future<GpsFix?> fixIfAllowed() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      final permission = await Geolocator.checkPermission(); // checks only, never asks
+      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) return null;
+      return await currentFix();
+    } on Object {
+      return null;
     }
   }
 

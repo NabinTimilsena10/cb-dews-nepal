@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "apps.monitoring",
     "apps.risk",
     "apps.reports",
+    "apps.content",
     "apps.dashboard",
 ]
 

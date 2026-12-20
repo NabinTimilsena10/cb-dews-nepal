@@ -8,9 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'core/api_client.dart';
 import 'core/config.dart';
+import 'core/phone_actions.dart';
 import 'features/alerts/alerts_repository.dart';
 import 'features/auth/auth_session.dart';
 import 'features/auth/token_store.dart';
+import 'features/offline/offline_content.dart';
+import 'features/offline/offline_store.dart';
 import 'features/push/device_registration.dart';
 import 'features/push/push_service.dart';
 import 'features/reports/device_inputs.dart';
@@ -21,10 +24,16 @@ import 'features/reports/reporting_services.dart';
 import 'features/reports/reports_repository.dart';
 import 'features/settings/settings_store.dart';
 
-/// Builds the whole app: settings, login, outbox, push. main.dart uses the real phone
-/// inputs; the on-phone integration test passes a fake [location] and [photos] and
-/// [simulateReports] so its reports are labelled SIMULATED.
-Future<Widget> buildApp({LocationProvider? location, PhotoSource? photos, bool simulateReports = false}) async {
+/// Builds the whole app: settings, login, outbox, offline safety content, push. main.dart
+/// uses the real phone inputs; the on-phone integration tests pass a fake [location],
+/// [photos] and [phone] (so no real call or SMS is started), and [simulateReports] so their
+/// reports are labelled SIMULATED.
+Future<Widget> buildApp({
+  LocationProvider? location,
+  PhotoSource? photos,
+  PhoneActions? phone,
+  bool simulateReports = false,
+}) async {
   AppConfig.checkForRelease();
   final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   final prefs = await SharedPreferences.getInstance();
@@ -61,8 +70,21 @@ Future<Widget> buildApp({LocationProvider? location, PhotoSource? photos, bool s
     push = null;
   }
 
+  // Safety guidelines, emergency numbers and evacuation centres: shows the copy saved on
+  // the phone at once, then downloads a new one in the background.
+  final content = OfflineContent(api: api, store: await OfflineStore.open());
+  unawaited(content.start());
+
   unawaited(sender.start()); // send reports left in the outbox, then keep retrying
-  return CbDewsApp(alertsRepository: AlertsRepository(api), settingsStore: settings, push: push, reporting: reporting);
+  return CbDewsApp(
+    alertsRepository: AlertsRepository(api),
+    settingsStore: settings,
+    push: push,
+    reporting: reporting,
+    content: content,
+    phone: phone,
+    location: reporting.location,
+  );
 }
 
 /// Fires each time the phone gets a network connection (Wi-Fi or mobile data) again.

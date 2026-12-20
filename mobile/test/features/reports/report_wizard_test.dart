@@ -23,6 +23,8 @@ class FakeLocation implements LocationProvider {
   @override
   Future<GpsFix> currentFix() async => result is GpsFix ? result as GpsFix : throw result;
   @override
+  Future<GpsFix?> fixIfAllowed() async => result is GpsFix ? result as GpsFix : null;
+  @override
   Future<void> openSettings(LocationProblem problem) async {}
 }
 

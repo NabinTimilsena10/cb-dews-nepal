@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDateTime, formatNumber, formatRelative } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format'
 
 // 08:20 UTC = 14:05 in Nepal (UTC+5:45)
 const AT = '2026-12-19T08:20:00Z'
@@ -22,5 +22,11 @@ describe('format', () => {
     expect(formatRelative(AT, 'ne', now)).toBe('५ मिनेट अघि')
     expect(formatRelative('2026-12-19T11:25:00Z', 'ne', now)).toBe('३ घण्टापछि')
     expect(formatRelative(AT, 'ne', new Date('2026-12-19T08:20:20Z'))).toBe('अहिले भर्खर')
+  })
+
+  it('formats a plain calendar date without moving it to another day', () => {
+    expect(formatDate('2026-12-20', 'en')).toBe('20 Dec 2026')
+    expect(formatDate('2026-12-20', 'ne')).toBe('२० डिसेम्बर २०२६')
+    expect(formatDate('2027-01-01', 'en')).toBe('1 Jan 2027')
   })
 })

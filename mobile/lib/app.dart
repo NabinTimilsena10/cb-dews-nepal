@@ -1,29 +1,51 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/language.dart';
+import 'core/language_toggle.dart';
+import 'core/phone_actions.dart';
 import 'features/alerts/active_alerts_screen.dart';
 import 'features/alerts/alert_detail_screen.dart';
 import 'features/alerts/alerts_repository.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/auth/auth_strings.dart';
+import 'features/offline/offline_bundle.dart';
+import 'features/offline/offline_content.dart';
 import 'features/push/device_registration.dart';
 import 'features/push/push_service.dart';
+import 'features/reports/device_inputs.dart';
 import 'features/reports/my_reports_screen.dart';
 import 'features/reports/report_strings.dart';
 import 'features/reports/report_wizard_screen.dart';
 import 'features/reports/reporting_services.dart';
+import 'features/safety/centres_screen.dart';
+import 'features/safety/contacts_screen.dart';
+import 'features/safety/guidelines_screen.dart';
+import 'features/safety/safety_strings.dart';
+import 'features/safety/sos.dart';
 import 'features/settings/settings_store.dart';
 import 'features/settings/setup_screen.dart';
+import 'home_shell.dart';
 import 'theme/app_theme.dart';
 
-/// The app root. First launch: the setup screen. After that: Active Alerts, with a
-/// settings icon, the account menu and "Report a hazard". Tapping a notification opens
-/// that alert, or that report.
+/// The app root. First launch: the setup screen. After that, four tabs: Active Alerts
+/// (with the settings icon, the account menu and "Report a hazard"), Safety guidelines,
+/// Emergency contacts and Evacuation centres. Every tab has the SOS button at the top left.
+/// Tapping a notification opens that alert, or that report.
 ///
-/// Alerts never need a login. Reporting does: "Report a hazard" asks the user to log in
-/// or register first.
+/// Alerts, safety content and SOS never need a login. Reporting does: "Report a hazard"
+/// asks the user to log in or register first.
 class CbDewsApp extends StatefulWidget {
-  const CbDewsApp({super.key, required this.alertsRepository, required this.settingsStore, this.push, this.reporting});
+  const CbDewsApp({
+    super.key,
+    required this.alertsRepository,
+    required this.settingsStore,
+    this.push,
+    this.reporting,
+    this.content,
+    this.phone,
+    this.location,
+    this.showMaps = true,
+  });
 
   final AlertsRepository alertsRepository;
   final SettingsStore settingsStore;
@@ -34,6 +56,19 @@ class CbDewsApp extends StatefulWidget {
   /// Accounts and hazard reports. Null hides them (e.g. in tests of the alert screens).
   final ReportingServices? reporting;
 
+  /// Safety guidelines, emergency contacts and evacuation centres, saved for offline use.
+  /// Null: only the Active Alerts screen, no tabs and no SOS (e.g. in tests of the alerts).
+  final OfflineContent? content;
+
+  /// Opens the dialer and the SMS app. Default: the real phone apps.
+  final PhoneActions? phone;
+
+  /// GPS for SOS "share my location" and sorting centres. Default: the reporting GPS.
+  final LocationProvider? location;
+
+  /// False in widget tests (maps load tiles from the internet).
+  final bool showMaps;
+
   @override
   State<CbDewsApp> createState() => _CbDewsAppState();
 }
@@ -43,6 +78,11 @@ class _CbDewsAppState extends State<CbDewsApp> {
   final _navigator = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late UserSettings? _settings = widget.settingsStore.load();
+  // Read from the widget each time, so a new CbDewsApp passed in (runApp again) is used.
+  final _realPhone = UrlLauncherPhoneActions();
+  final _realLocation = GeolocatorLocationProvider();
+  PhoneActions get _phone => widget.phone ?? _realPhone;
+  LocationProvider get _location => widget.location ?? widget.reporting?.location ?? _realLocation;
 
   /// Tells the Active Alerts list to reload (push arrived, notification tapped).
   final _refreshAlerts = RefreshSignal();
@@ -108,24 +148,86 @@ class _CbDewsAppState extends State<CbDewsApp> {
       scaffoldMessengerKey: _messenger,
       home: settings == null
           ? SetupScreen(repository: widget.alertsRepository, onSaved: _finishFirstSetup)
-          : ActiveAlertsScreen(
-              repository: widget.alertsRepository,
-              language: settings.language,
-              wardIds: settings.wardIds,
-              refreshSignal: _refreshAlerts,
-              onLanguageChanged: (l) => _save(settings.copyWith(language: l)),
-              onOpenSettings: _openSettings,
-              floatingActionButton: widget.reporting == null
-                  ? null
-                  : FloatingActionButton.extended(
-                      key: const Key('home.reportHazard'),
-                      onPressed: _startReport,
-                      icon: const Icon(Icons.campaign),
-                      label: Text(ReportStrings(settings.language).reportHazard),
-                    ),
-              extraActions: [if (widget.reporting != null) _accountMenu(settings.language)],
-            ),
+          : widget.content == null
+              ? _alertsScreen(settings)
+              : _tabs(settings, widget.content!),
     );
+  }
+
+  Widget _alertsScreen(UserSettings settings, {Widget? leading}) => ActiveAlertsScreen(
+        repository: widget.alertsRepository,
+        language: settings.language,
+        wardIds: settings.wardIds,
+        refreshSignal: _refreshAlerts,
+        onLanguageChanged: (l) => _save(settings.copyWith(language: l)),
+        onOpenSettings: _openSettings,
+        leading: leading,
+        floatingActionButton: widget.reporting == null
+            ? null
+            : FloatingActionButton.extended(
+                key: const Key('home.reportHazard'),
+                onPressed: _startReport,
+                icon: const Icon(Icons.campaign),
+                label: Text(ReportStrings(settings.language).reportHazard),
+              ),
+        extraActions: [if (widget.reporting != null) _accountMenu(settings.language)],
+      );
+
+  // --- Tabs: Alerts, Safety, Contacts, Centres ---
+
+  Widget _tabs(UserSettings settings, OfflineContent content) {
+    final language = settings.language;
+    final s = SafetyStrings(language);
+    final sos = SosButton(content: content, language: language, phone: _phone, location: _location);
+    final actions = [
+      LanguageToggle(language: language, onChanged: (l) => _save(settings.copyWith(language: l))),
+    ];
+    return HomeShell(tabs: [
+      HomeTab(
+        key: 'alerts',
+        icon: Icons.notifications_outlined,
+        selectedIcon: Icons.notifications,
+        label: s.tabAlerts,
+        build: (_) => _alertsScreen(settings, leading: sos),
+      ),
+      HomeTab(
+        key: 'safety',
+        icon: Icons.health_and_safety_outlined,
+        selectedIcon: Icons.health_and_safety,
+        label: s.tabSafety,
+        build: (_) => GuidelinesScreen(content: content, language: language, leading: sos, actions: actions),
+      ),
+      HomeTab(
+        key: 'contacts',
+        icon: Icons.call_outlined,
+        selectedIcon: Icons.call,
+        label: s.tabContacts,
+        build: (_) => ContactsScreen(
+          content: content,
+          language: language,
+          phone: _phone,
+          wardIds: settings.wardIds,
+          leading: sos,
+          actions: actions,
+        ),
+      ),
+      HomeTab(
+        key: 'centres',
+        icon: Icons.night_shelter_outlined,
+        selectedIcon: Icons.night_shelter,
+        label: s.tabCentres,
+        build: (_) => CentresScreen(
+          content: content,
+          language: language,
+          phone: _phone,
+          location: _location,
+          wardIds: settings.wardIds,
+          leading: sos,
+          actions: actions,
+          showMap: widget.showMaps,
+        ),
+      ),
+    ]);
   }
 
   // --- Account menu ---
@@ -245,7 +347,11 @@ class _CbDewsAppState extends State<CbDewsApp> {
     // A message still on screen (e.g. "Welcome") would cover the wizard's Next button.
     _messenger.currentState?.hideCurrentSnackBar();
     final outcome = await _navigator.currentState?.push<WizardOutcome>(MaterialPageRoute(
-      builder: (_) => ReportWizardScreen(services: reporting, language: _language),
+      builder: (_) => ReportWizardScreen(
+        services: reporting,
+        language: _language,
+        police: widget.content?.national(ContactCategory.police),
+      ),
     ));
     if (outcome == null) return;
     final strings = ReportStrings(_language);

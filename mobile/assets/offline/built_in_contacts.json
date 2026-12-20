@@ -1,0 +1,77 @@
+{
+  "_comment": "Built-in copy of the verified national emergency numbers (backend migration content/0002). Used only until the app has downloaded the offline bundle once. Keep in step with the server.",
+  "contacts": [
+    {
+      "id": 1,
+      "name_en": "Nepal Police",
+      "name_ne": "नेपाल प्रहरी",
+      "category": "POLICE",
+      "phone": "100",
+      "ward": null,
+      "source_name": "Ncell emergency services page",
+      "source_url": "https://www.ncell.com.np/en/individual/emergency-services-information",
+      "verified_on": "2026-12-20",
+      "display_order": 10
+    },
+    {
+      "id": 2,
+      "name_en": "Ambulance",
+      "name_ne": "एम्बुलेन्स",
+      "category": "AMBULANCE",
+      "phone": "102",
+      "ward": null,
+      "source_name": "Ncell emergency services page",
+      "source_url": "https://www.ncell.com.np/en/individual/emergency-services-information",
+      "verified_on": "2026-12-20",
+      "display_order": 20
+    },
+    {
+      "id": 3,
+      "name_en": "Fire brigade",
+      "name_ne": "दमकल",
+      "category": "FIRE",
+      "phone": "101",
+      "ward": null,
+      "source_name": "Ncell emergency services page",
+      "source_url": "https://www.ncell.com.np/en/individual/emergency-services-information",
+      "verified_on": "2026-12-20",
+      "display_order": 30
+    },
+    {
+      "id": 4,
+      "name_en": "Disaster hotline (district emergency operation centre)",
+      "name_ne": "विपद् हेल्पलाइन (जिल्ला आपतकालीन कार्यसञ्चालन केन्द्र)",
+      "category": "DISASTER",
+      "phone": "1234",
+      "ward": null,
+      "source_name": "Ministry of Home Affairs, reported by Republica",
+      "source_url": "https://myrepublica.nagariknetwork.com/news/disaster-related-hotline-number-1234-comes-into-operation-in-all-districts-34-45.html",
+      "verified_on": "2026-12-20",
+      "display_order": 40
+    },
+    {
+      "id": 5,
+      "name_en": "Traffic Police",
+      "name_ne": "ट्राफिक प्रहरी",
+      "category": "TRAFFIC",
+      "phone": "103",
+      "ward": null,
+      "source_name": "Ncell emergency services page",
+      "source_url": "https://www.ncell.com.np/en/individual/emergency-services-information",
+      "verified_on": "2026-12-20",
+      "display_order": 50
+    },
+    {
+      "id": 6,
+      "name_en": "Missing child",
+      "name_ne": "हराएका बालबालिका",
+      "category": "OTHER",
+      "phone": "104",
+      "ward": null,
+      "source_name": "Ncell emergency services page",
+      "source_url": "https://www.ncell.com.np/en/individual/emergency-services-information",
+      "verified_on": "2026-12-20",
+      "display_order": 60
+    }
+  ]
+}

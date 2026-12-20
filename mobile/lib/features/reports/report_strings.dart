@@ -28,9 +28,7 @@ class ReportStrings {
   String get stepPhotos => _ne ? 'फोटो (ऐच्छिक)' : 'Photos (optional)';
   String get stepReview => _ne ? 'जाँचेर पठाउनुहोस्' : 'Check and send';
   String get chooseHazard => _ne ? 'एउटा छान्नुहोस्।' : 'Choose one.';
-  String get emergencyNote => _ne
-      ? 'जीवन खतरामा छ भने पहिले १०० (नेपाल प्रहरी) मा फोन गर्नुहोस्। यो सूचना आपतकालीन सेवा होइन।'
-      : 'If lives are in danger, call 100 (Nepal Police) first. This report is not an emergency service.';
+  // The "call the police first" note uses the contacts data: SafetyStrings.emergencyNote.
 
   String hazard(ReportHazard h) => switch (h) {
         ReportHazard.flood => _ne ? 'बाढी' : 'Flood',

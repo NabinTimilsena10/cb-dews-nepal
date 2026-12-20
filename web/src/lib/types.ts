@@ -107,3 +107,42 @@ export type VerifiedReportCollection = FeatureCollection<Point, VerifiedReportPr
   hours: number
   features: VerifiedReportFeature[]
 }
+
+export type ContactCategory = 'POLICE' | 'FIRE' | 'AMBULANCE' | 'DISASTER' | 'TRAFFIC' | 'OTHER'
+
+/** GET /api/contacts/: an emergency number with its source and the day it was checked. */
+export interface EmergencyContact {
+  id: number
+  name_en: string
+  name_ne: string
+  category: ContactCategory
+  phone: string
+  /** null = a national number that works everywhere */
+  ward: number | null
+  source_name: string
+  source_url: string
+  /** "YYYY-MM-DD" */
+  verified_on: string
+  display_order: number
+}
+
+export type GuidelineHazard = 'FLOOD' | 'LANDSLIDE' | 'HEAVY_RAIN' | 'GENERAL'
+export type GuidelinePhase = 'BEFORE' | 'DURING' | 'AFTER'
+
+/** GET /api/guidelines/ */
+export interface SafetyGuideline {
+  id: number
+  hazard: GuidelineHazard
+  phase: GuidelinePhase
+  title_en: string
+  title_ne: string
+  body_en: string
+  body_ne: string
+  source_name: string
+  source_url: string
+  /** true = prototype text, not yet reviewed against official material */
+  is_prototype: boolean
+  order: number
+  version: number
+  updated_at: string
+}

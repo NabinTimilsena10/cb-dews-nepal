@@ -38,6 +38,8 @@ class FakeGps implements LocationProvider {
   @override
   Future<GpsFix> currentFix() async => const GpsFix(latitude: 28.2051, longitude: 83.9752, accuracyM: 6);
   @override
+  Future<GpsFix?> fixIfAllowed() => currentFix();
+  @override
   Future<void> openSettings(LocationProblem problem) async {}
 }
 
