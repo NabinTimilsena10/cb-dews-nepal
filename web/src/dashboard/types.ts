@@ -173,6 +173,8 @@ export interface StaffReport {
   latitude: number
   longitude: number
   location_accuracy_m: number | null
+  /** True if the reporter moved the pin on the map away from the GPS point. */
+  location_adjusted: boolean
   ward: number | null
   ward_name_en: string | null
   ward_name_ne: string | null
@@ -185,6 +187,8 @@ export interface StaffReport {
   photo_count: number
   reviewed_at: string | null
   review_note: string
+  /** Optional reply staff wrote for the reporter; shown in their app. Not public. */
+  reporter_message: string
   duplicate_of: number | null
   alert: number | null
   created_at: string

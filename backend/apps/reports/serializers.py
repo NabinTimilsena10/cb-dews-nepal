@@ -3,7 +3,8 @@
 Three views of a report, from most to least private:
   StaffReportSerializer   dashboard (staff): everything except the reporter's phone, which only
                           the detail page shows (detail.py)
-  MyReportSerializer      the citizen's own reports: no staff notes, no reviewer
+  MyReportSerializer      the citizen's own reports: no staff notes, no reviewer. Only the
+                          reporter_message, which staff write for the citizen
   public GeoJSON          verified reports only (views.py): no reporter, no description, no photos
 """
 from datetime import timedelta
@@ -28,6 +29,13 @@ class ReportCreateSerializer(serializers.Serializer):
     latitude = serializers.FloatField(min_value=-90, max_value=90)
     longitude = serializers.FloatField(min_value=-180, max_value=180)
     location_accuracy_m = serializers.FloatField(min_value=0, max_value=100_000, required=False, allow_null=True)
+    location_adjusted = serializers.BooleanField(
+        required=False, default=False, help_text="True if the reporter moved the pin away from the GPS point."
+    )
+    client_ref = serializers.UUIDField(
+        required=False, allow_null=True,
+        help_text="A random id made by the app. Sending the same one again returns the saved report (200).",
+    )
     observed_at = serializers.DateTimeField(required=False, help_text="Default: now.")
     is_simulated = serializers.BooleanField(required=False, default=False, help_text="Demo / test report.")
     photos = serializers.ListField(
@@ -76,8 +84,8 @@ class MyReportSerializer(BaseReportSerializer):
         model = HazardReport
         fields = [
             "id", "hazard_type", "description", "latitude", "longitude", "location_accuracy_m",
-            "ward", "ward_name_en", "ward_name_ne", "in_pilot_area", "observed_at", "status",
-            "is_simulated", "photos", "created_at",
+            "location_adjusted", "ward", "ward_name_en", "ward_name_ne", "in_pilot_area", "observed_at", "status",
+            "reporter_message", "reviewed_at", "is_simulated", "client_ref", "photos", "created_at",
         ]
         read_only_fields = fields
 
@@ -96,8 +104,9 @@ class StaffReportSerializer(BaseReportSerializer):
         model = HazardReport
         fields = [
             "id", "hazard_type", "description", "latitude", "longitude", "location_accuracy_m",
-            "ward", "ward_name_en", "ward_name_ne", "in_pilot_area", "observed_at", "status",
+            "location_adjusted", "ward", "ward_name_en", "ward_name_ne", "in_pilot_area", "observed_at", "status",
             "is_simulated", "is_test_run", "reporter_name", "photo_count", "reviewed_at", "review_note",
+            "reporter_message",
             "duplicate_of", "alert", "created_at", "updated_at",
         ]
         read_only_fields = fields
@@ -106,12 +115,21 @@ class StaffReportSerializer(BaseReportSerializer):
         return len(report.photos.all())  # prefetched by the view: no extra query
 
 
+REPORTER_MESSAGE_HELP = "Optional short reply the reporter sees in the app and in the push. Not public."
+
+
 class NoteSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="", max_length=2000)
+    reporter_message = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=500, help_text=REPORTER_MESSAGE_HELP
+    )
 
 
 class RequiredNoteSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=2000, help_text="Why. Required. Staff only, never public.")
+    reporter_message = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=500, help_text=REPORTER_MESSAGE_HELP
+    )
 
 
 class DuplicateSerializer(RequiredNoteSerializer):

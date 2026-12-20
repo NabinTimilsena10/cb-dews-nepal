@@ -7,6 +7,9 @@ nothing else changes a report's status.
                                           which report it repeats)
 
 VERIFIED, REJECTED and DUPLICATE are final. Every action is written to the audit log.
+When a report reaches one of these final statuses, the reporter's phones get a push
+(notifications/tasks.py), with the optional reporter_message: a short reply staff write for
+the citizen. The review note itself stays staff-only.
 From a VERIFIED report, staff can make a DRAFT alert (create_draft_alert); it is never
 published automatically (decision D5).
 """
@@ -24,6 +27,7 @@ from apps.alerts import services as alert_services
 from apps.alerts.models import Alert
 from apps.audit.models import log_action
 from apps.geo.models import Ward
+from apps.notifications.tasks import send_report_status_push
 
 from .models import HazardReport, ReportPhoto
 from .photos import MAX_PHOTOS, PhotoError, clean_photo
@@ -59,9 +63,18 @@ def pilot_ward_at(point):
     return Ward.objects.filter(is_pilot=True, boundary__contains=point).order_by("id").first()
 
 
+def already_submitted(user, client_ref):
+    """The report this user already sent with this app reference, or None. The app sends a
+    report again when it did not get the answer (weak network); this stops a second copy."""
+    if not client_ref:
+        return None
+    return HazardReport.objects.filter(reporter=user, client_ref=client_ref).first()
+
+
 def submit_report(user, data, photos=()):
     """Save a citizen's report. data has hazard_type, description, latitude, longitude and
-    optionally location_accuracy_m, observed_at and is_simulated. photos are uploaded files.
+    optionally location_accuracy_m, location_adjusted, observed_at, is_simulated and client_ref.
+    photos are uploaded files.
 
     Every photo is checked and cleaned first, so a bad photo means nothing is saved at all.
     A report by an automated test account is always SIMULATED.
@@ -82,6 +95,8 @@ def submit_report(user, data, photos=()):
             description=data.get("description", "").strip(),
             location=point,
             location_accuracy_m=data.get("location_accuracy_m"),
+            location_adjusted=bool(data.get("location_adjusted")),
+            client_ref=data.get("client_ref"),
             ward=pilot_ward_at(point),
             observed_at=data.get("observed_at") or timezone.now(),
             is_simulated=bool(data.get("is_simulated")) or user.is_test_account,
@@ -96,7 +111,7 @@ def submit_report(user, data, photos=()):
             )
         log_action(user, "report.submit", report, {
             "hazard_type": report.hazard_type, "ward": report.ward_id, "photos": len(cleaned),
-            "is_simulated": report.is_simulated,
+            "is_simulated": report.is_simulated, "location_adjusted": report.location_adjusted,
         })
     return report
 
@@ -109,23 +124,29 @@ def start_review(report, user):
 
 
 @transaction.atomic
-def verify_report(report, user, note=""):
-    report = _change(report, user, Status.VERIFIED, note)
-    log_action(user, "report.verify", report, {"from": Status.UNDER_REVIEW, "to": Status.VERIFIED, "note": report.review_note})
+def verify_report(report, user, note="", reporter_message=""):
+    report = _change(report, user, Status.VERIFIED, note, reporter_message)
+    log_action(user, "report.verify", report, {
+        "from": Status.UNDER_REVIEW, "to": Status.VERIFIED, "note": report.review_note,
+        "reporter_message": report.reporter_message,
+    })
     return report
 
 
 @transaction.atomic
-def reject_report(report, user, note):
+def reject_report(report, user, note, reporter_message=""):
     if not (note or "").strip():
         raise ReportError("A note is required to reject a report.")
-    report = _change(report, user, Status.REJECTED, note)
-    log_action(user, "report.reject", report, {"from": Status.UNDER_REVIEW, "to": Status.REJECTED, "note": report.review_note})
+    report = _change(report, user, Status.REJECTED, note, reporter_message)
+    log_action(user, "report.reject", report, {
+        "from": Status.UNDER_REVIEW, "to": Status.REJECTED, "note": report.review_note,
+        "reporter_message": report.reporter_message,
+    })
     return report
 
 
 @transaction.atomic
-def mark_duplicate(report, user, note, duplicate_of):
+def mark_duplicate(report, user, note, duplicate_of, reporter_message=""):
     if not (note or "").strip():
         raise ReportError("A note is required to mark a report as a duplicate.")
     if duplicate_of is None:
@@ -136,9 +157,10 @@ def mark_duplicate(report, user, note, duplicate_of):
         raise ReportError(
             f"Report #{duplicate_of.pk} is itself a duplicate of #{duplicate_of.duplicate_of_id}. Choose that one instead."
         )
-    report = _change(report, user, Status.DUPLICATE, note, duplicate_of=duplicate_of)
+    report = _change(report, user, Status.DUPLICATE, note, reporter_message, duplicate_of=duplicate_of)
     log_action(user, "report.duplicate", report, {
         "from": Status.UNDER_REVIEW, "to": Status.DUPLICATE, "duplicate_of": duplicate_of.pk, "note": report.review_note,
+        "reporter_message": report.reporter_message,
     })
     return report
 
@@ -271,7 +293,11 @@ def _lock(report):
     return HazardReport.objects.select_for_update(of=("self",)).select_related("alert").get(pk=report.pk)
 
 
-def _change(report, user, new_status, note, duplicate_of=None):
+# The statuses the reporter is told about by push. UNDER_REVIEW is not: it is only a step.
+NOTIFY_REPORTER = {Status.VERIFIED, Status.REJECTED, Status.DUPLICATE}
+
+
+def _change(report, user, new_status, note, reporter_message="", duplicate_of=None):
     report = _lock(report)
     if new_status not in ALLOWED[report.status]:
         raise ReportError(f"A report cannot go from {report.status} to {new_status}.")
@@ -280,7 +306,14 @@ def _change(report, user, new_status, note, duplicate_of=None):
     report.reviewed_at = timezone.now()
     if note:
         report.review_note = note.strip()
+    if reporter_message and reporter_message.strip():
+        report.reporter_message = reporter_message.strip()
     if duplicate_of is not None:
         report.duplicate_of = duplicate_of
     report.save()
+    if new_status in NOTIFY_REPORTER:
+        # Queued only once the decision is saved; if Redis is down the decision still stands
+        # (robust=True) and the citizen sees the new status in My reports anyway.
+        report_id = report.pk
+        transaction.on_commit(lambda: send_report_status_push.delay(report_id), robust=True)
     return report

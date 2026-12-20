@@ -21,8 +21,12 @@ MAX_BATCH = 500
 # 3 bytes each). The app opens the full alert, with instructions, using alert_id.
 MAX_BODY_CHARS = 300
 APP_NAME = "cbdews"
-# Must match the channel id created in the mobile app (push_service.dart).
+# Must match the channel ids created in the mobile app (push_service.dart).
 ANDROID_CHANNEL_ID = "disaster_alerts"
+# Updates about the citizen's own reports: a normal notification, not a loud disaster alert.
+REPORT_CHANNEL_ID = "report_updates"
+# A report update is still worth getting a few days late (unlike an expired alert).
+REPORT_TTL = timedelta(days=3)
 
 # Firebase says this push ID will never work again: stop sending to the device.
 # (INVALID_ARGUMENT can also mean a broken message, but our message format is fixed
@@ -89,6 +93,47 @@ def build_message(alert, device):
             ttl=max(alert.expires_at - timezone.now(), timedelta(0)),
             # The high-importance channel the app creates (see the mobile app).
             notification=messaging.AndroidNotification(channel_id=ANDROID_CHANNEL_ID),
+        ),
+    )
+
+
+# (English, Nepali) for the report statuses the reporter is told about.
+REPORT_TITLES = {
+    "VERIFIED": ("Your report was verified", "तपाईंको सूचना पुष्टि भयो"),
+    "REJECTED": ("Your report was not accepted", "तपाईंको सूचना स्वीकार गरिएन"),
+    "DUPLICATE": ("Your report was already reported", "तपाईंको सूचना पहिले नै आइसकेको थियो"),
+}
+REPORT_BODIES = {
+    "VERIFIED": ("Thank you. The authority checked your report #{id} and confirmed it.",
+                 "धन्यवाद। अधिकारीले तपाईंको सूचना #{id} जाँच गरी पुष्टि गर्नुभयो।"),
+    "REJECTED": ("The authority checked your report #{id} and could not confirm it.",
+                 "अधिकारीले तपाईंको सूचना #{id} जाँच गर्नुभयो तर पुष्टि गर्न सकेनन्।"),
+    "DUPLICATE": ("Your report #{id} is about the same event as an earlier report. Thank you.",
+                  "तपाईंको सूचना #{id} पहिले आएको सूचनासँगै मिल्छ। धन्यवाद।"),
+}
+
+
+def build_report_message(report, device):
+    """The push telling a reporter their report was decided, in the device's language. The
+    staff's reporter_message, if any, is the body; the description and photos are never sent."""
+    nepali = device.language == "ne"
+    title_en, title_ne = REPORT_TITLES[report.status]
+    body_en, body_ne = REPORT_BODIES[report.status]
+    title = title_ne if nepali else title_en
+    body = report.reporter_message or (body_ne if nepali else body_en).format(id=report.pk)
+    if report.is_simulated:
+        title = f"[DEMO] {title}"
+    if len(body) > MAX_BODY_CHARS:
+        body = body[: MAX_BODY_CHARS - 1] + "…"
+    target = "token" if device.push_id_type == Device.PushIdType.TOKEN else "fid"
+    return messaging.Message(
+        **{target: device.push_id},
+        notification=messaging.Notification(title=title, body=body),
+        data={"type": "report_status", "report_id": str(report.pk), "status": report.status},
+        android=messaging.AndroidConfig(
+            priority="normal",
+            ttl=REPORT_TTL,
+            notification=messaging.AndroidNotification(channel_id=REPORT_CHANNEL_ID),
         ),
     )
 

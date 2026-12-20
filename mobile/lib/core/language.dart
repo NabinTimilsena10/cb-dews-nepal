@@ -75,7 +75,23 @@ class AppStrings {
         DataFormatException() => _ne
             ? 'सर्भरबाट अनपेक्षित डाटा आयो।'
             : 'The server sent data the app did not understand.',
+        // The server's own reasons are in English; screens show them under the right field
+        // where they can, with a translated hint first.
+        ValidationException(:final allMessages) => _ne
+            ? 'सर्भरले स्वीकार गरेन। कृपया जाँच गर्नुहोस्: ${allMessages.join(' ')}'
+            : 'The server did not accept this. Please check: ${allMessages.join(' ')}',
+        RateLimitedException(:final retryAfter) => retryAfter == null
+            ? (_ne ? 'धेरै पटक प्रयास भयो। केही बेरपछि फेरि प्रयास गर्नुहोस्।' : 'Too many attempts. Please try again later.')
+            : (_ne
+                ? 'धेरै पटक प्रयास भयो। ${digits(_minutes(retryAfter))} मिनेटपछि फेरि प्रयास गर्नुहोस्।'
+                : 'Too many attempts. Please try again in ${_minutes(retryAfter)} minutes.'),
+        UnauthorizedException() => _ne
+            ? 'तपाईंको लगइन सकियो। कृपया फेरि लगइन गर्नुहोस्।'
+            : 'Your login has ended. Please log in again.',
       };
+
+  /// Whole minutes, rounded up, at least 1.
+  static int _minutes(Duration d) => (d.inSeconds / 60).ceil().clamp(1, 1 << 30);
 
   /// Shows numbers with Devanagari digits (०१२…) in Nepali, normal digits in English.
   String digits(Object value) {

@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Android 13+: the app asks the user before it can show alert notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- The location of a hazard report, taken only while the user makes the report
+         ("while using the app"). There is deliberately NO background location permission. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 
     <!-- networkSecurityConfig: release and profile builds allow HTTPS only.
          Debug builds use src/debug/res/xml/network_security_config.xml instead,
@@ -11,6 +15,8 @@
         android:label="CB-DEWS Nepal"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

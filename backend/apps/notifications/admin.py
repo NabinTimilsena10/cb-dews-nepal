@@ -2,7 +2,7 @@
 the app and deliveries from the sending task, so nobody edits them by hand."""
 from django.contrib import admin
 
-from .models import AlertDelivery, Device
+from .models import AlertDelivery, Device, ReportNotification
 
 
 @admin.register(Device)
@@ -34,6 +34,25 @@ class AlertDeliveryAdmin(admin.ModelAdmin):
     @admin.display(description="Error")
     def short_error(self, delivery):
         return delivery.error[:80]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReportNotification)
+class ReportNotificationAdmin(admin.ModelAdmin):
+    """Read-only, like AlertDelivery: the pushes telling reporters their report was decided."""
+
+    list_display = ["report", "report_status", "device", "status", "attempts", "sent_at"]
+    list_filter = ["status", "report_status"]
+    list_select_related = ["report", "device"]
+    search_fields = ["provider_ref", "error"]
 
     def has_add_permission(self, request):
         return False

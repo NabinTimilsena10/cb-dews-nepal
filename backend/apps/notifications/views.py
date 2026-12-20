@@ -3,11 +3,14 @@
     POST /api/devices/register/    {push_id, push_id_type, platform, language, ward_ids}
                                    -> 201 new, 200 updated
     POST /api/devices/unregister/  {push_id}  -> 204
+Logged in:
+    POST /api/devices/unlink/      {push_id}  -> 204   (on logout: the phone keeps its alerts but
+                                                       stops getting this account's report updates)
 """
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import AuthenticationFailed
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -53,6 +56,20 @@ class RegisterDeviceView(DevicePublicView):
             user=request.user if request.user.is_authenticated else None,
         )
         return Response(DeviceSerializer(device).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class UnlinkDeviceView(APIView):
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [DeviceIPThrottle]
+
+    @extend_schema(request=DeviceUnregisterSerializer, responses={204: None})
+    def post(self, request):
+        """Unlink this phone from your account (call before logging out). Always 204."""
+        body = DeviceUnregisterSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        services.unlink_device(body.validated_data["push_id"], request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class UnregisterDeviceView(DevicePublicView):

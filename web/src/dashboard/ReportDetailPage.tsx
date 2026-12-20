@@ -9,7 +9,7 @@ import { HazardLabel } from '@/components/HazardLabel'
 import { LoadingRegion } from '@/components/States'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
-import { describedBy, Field, Input } from '@/components/ui/input'
+import { describedBy, Field, Input, Textarea } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLanguage } from '@/i18n'
 import { formatDateTime, formatNumber } from '@/lib/format'
@@ -63,7 +63,7 @@ function DetailContent({ detail }: { detail: ReportDetail }) {
   const [done, setDone] = useState<ReportStatusAction | null>(null)
   function openDialog(action: ReportAction, original = '') {
     setDone(null)
-    setDialog({ action, original, openedAt: Date.now() })
+    setDialog({ action, original, message: '', openedAt: Date.now() })
   }
 
   return (
@@ -124,12 +124,17 @@ const ACTION_BUTTONS: { key: ReportAction; icon: LucideIcon; variant: 'default' 
   { key: 'create_alert', icon: BellPlus, variant: 'default' },
 ]
 
-/** The open dialog: which action, the "duplicate of" number typed so far, and when it opened. */
+/** The open dialog: which action, the "duplicate of" number typed so far, the message to the
+ * reporter typed so far, and when it opened. */
 interface Dialog {
   action: ReportAction
   original: string
+  message: string
   openedAt: number
 }
+
+/** The longest message to the reporter the server accepts. */
+const REPORTER_MESSAGE_MAX = 500
 
 /** The buttons the backend says are allowed now, each behind a confirmation dialog. */
 function Actions({
@@ -170,7 +175,7 @@ function Actions({
     }
     const key = dialog.action
     action.mutate(
-      { action: key, note, duplicateOf: Number(original) },
+      { action: key, note, reporterMessage: dialog.message, duplicateOf: Number(original) },
       {
         onSuccess: () => {
           setDone(key)
@@ -246,6 +251,18 @@ function Actions({
               />
             </Field>
           )}
+          {(open === 'verify' || open === 'reject' || open === 'duplicate') && (
+            <Field id="reporter-message" label={t('dashboard.reportConfirm.reporterMessage')} hint={t('dashboard.reportConfirm.reporterMessageHint')}>
+              <Textarea
+                id="reporter-message"
+                rows={2}
+                maxLength={REPORTER_MESSAGE_MAX}
+                value={dialog!.message}
+                onChange={(e) => setDialog({ ...dialog!, message: e.target.value })}
+                {...describedBy('reporter-message', true)}
+              />
+            </Field>
+          )}
         </ConfirmDialog>
       )}
     </section>
@@ -278,9 +295,11 @@ function Location({ detail }: { detail: ReportDetail }) {
         </dd>
       </dl>
       <p className="text-sm text-muted-foreground">
-        {accuracy !== null
-          ? t('dashboard.reportDetail.accuracy', { m: formatNumber(Math.round(accuracy), language) })
-          : t('dashboard.reportDetail.accuracyUnknown')}
+        {report.location_adjusted
+          ? t('dashboard.reportDetail.pinMoved')
+          : accuracy !== null
+            ? t('dashboard.reportDetail.accuracy', { m: formatNumber(Math.round(accuracy), language) })
+            : t('dashboard.reportDetail.accuracyUnknown')}
       </p>
     </Card>
   )
@@ -371,6 +390,8 @@ function Review({ detail }: { detail: ReportDetail }) {
   if (detail.reviewed_by && report.reviewed_at)
     rows.push([t('dashboard.reportDetail.reviewedBy'), `${detail.reviewed_by.full_name}, ${formatDateTime(report.reviewed_at, language)}`])
   if (report.review_note) rows.push([t('dashboard.reportDetail.note'), <span key="n" className="whitespace-pre-line">{report.review_note}</span>])
+  if (report.reporter_message)
+    rows.push([t('dashboard.reportDetail.reporterMessage'), <span key="m" className="whitespace-pre-line">{report.reporter_message}</span>])
   if (detail.duplicate_of)
     rows.push([
       t('dashboard.reportDetail.duplicateOf'),

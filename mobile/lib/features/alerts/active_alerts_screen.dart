@@ -28,6 +28,8 @@ class ActiveAlertsScreen extends StatefulWidget {
     required this.onLanguageChanged,
     this.onOpenSettings,
     this.refreshSignal,
+    this.floatingActionButton,
+    this.extraActions = const [],
   });
 
   final AlertsRepository repository;
@@ -42,6 +44,12 @@ class ActiveAlertsScreen extends StatefulWidget {
 
   /// Fired from outside to reload the list, e.g. when a push arrives.
   final RefreshSignal? refreshSignal;
+
+  /// E.g. "Report a hazard". The list leaves room for it at the bottom.
+  final Widget? floatingActionButton;
+
+  /// Extra app bar buttons, e.g. the account menu.
+  final List<Widget> extraActions;
 
   @override
   State<ActiveAlertsScreen> createState() => _ActiveAlertsScreenState();
@@ -151,8 +159,10 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
               tooltip: strings.settings,
               onPressed: widget.onOpenSettings,
             ),
+          ...widget.extraActions,
         ],
       ),
+      floatingActionButton: widget.floatingActionButton,
       body: Column(
         children: [
           Padding(
@@ -214,6 +224,7 @@ class _ActiveAlertsScreenState extends State<ActiveAlertsScreen> {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        if (widget.floatingActionButton != null) const SizedBox(height: 80), // not hidden under the button
       ],
     );
   }

@@ -8,10 +8,10 @@ import type { ReportDetail } from './types'
 function detail(overrides: Partial<ReportDetail['report']> = {}): ReportDetail {
   return {
     report: {
-      id: 12, hazard_type: 'FLOOD', description: '', latitude: 28.2, longitude: 83.97, location_accuracy_m: 15,
+      id: 12, hazard_type: 'FLOOD', description: '', latitude: 28.2, longitude: 83.97, location_accuracy_m: 15, location_adjusted: false,
       ward: 1, ward_name_en: 'Demo Ward A', ward_name_ne: 'डेमो वडा A', in_pilot_area: true,
       observed_at: '2026-12-19T06:00:00Z', status: 'VERIFIED', is_simulated: false, is_test_run: false,
-      reporter_name: 'Test', photo_count: 0, reviewed_at: null, review_note: '', duplicate_of: null, alert: null,
+      reporter_name: 'Test', photo_count: 0, reviewed_at: null, review_note: '', reporter_message: '', duplicate_of: null, alert: null,
       created_at: '', updated_at: '',
       ...overrides,
     },

@@ -263,3 +263,33 @@ def test_stored_photo_is_a_jpeg_on_disk(make_report):
     photo = make_report(photos=[upload(demo_photo("WEBP"), "x.webp", "image/webp")]).photos.get()
     with Image.open(photo.image.path) as image:
         assert image.format == "JPEG" and len(image.getexif()) == 0
+
+
+# --- Sent again by the app's outbox (client_ref) and a moved pin (location_adjusted) ---
+
+CLIENT_REF = "3f6c2a8e-0b7d-4f4e-9a51-2d8c7e1b9a10"
+
+
+def test_same_client_ref_sent_again_returns_the_saved_report(api, citizen, ward_a):
+    api.force_authenticate(citizen)
+    first = submit(api, [upload()], client_ref=CLIENT_REF)
+    again = submit(api, [upload()], client_ref=CLIENT_REF)  # the app did not get the first answer
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["id"] == first.json()["id"] and again.json()["client_ref"] == CLIENT_REF
+    assert HazardReport.objects.count() == 1 and HazardReport.objects.get().photos.count() == 1
+
+
+def test_client_ref_belongs_to_one_reporter(api, citizen, other_citizen, ward_a):
+    api.force_authenticate(citizen)
+    submit(api, client_ref=CLIENT_REF)
+    api.force_authenticate(other_citizen)
+    assert submit(api, client_ref=CLIENT_REF).status_code == 201  # someone else's: a new report
+    assert HazardReport.objects.count() == 2
+
+
+def test_moved_pin_is_recorded(api, citizen, ward_a, login_as):
+    api.force_authenticate(citizen)
+    body = submit(api, location_adjusted="true").json()
+    assert body["location_adjusted"] is True and submit(api).json()["location_adjusted"] is False
+    login_as("AUTHORITY")
+    assert api.get(f"/api/reports/{body['id']}/").json()["report"]["location_adjusted"] is True

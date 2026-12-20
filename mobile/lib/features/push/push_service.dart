@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../core/errors.dart';
+import '../auth/auth_session.dart';
 import '../settings/settings_store.dart';
 import 'device_registration.dart';
 
@@ -18,21 +19,41 @@ const alertsChannel = AndroidNotificationChannel(
   importance: Importance.max, // sound, and pops up on screen
 );
 
-/// Everything to do with push notifications: Firebase registration, showing alerts
-/// while the app is open, and opening an alert when a notification is tapped.
+/// Updates about the user's own hazard reports (verified, not accepted...). A normal
+/// notification: it must never sound like a disaster alert. Id = REPORT_CHANNEL_ID in fcm.py.
+const reportsChannel = AndroidNotificationChannel(
+  'report_updates',
+  'My report updates',
+  description: 'When the authority has checked a hazard report you sent',
+  importance: Importance.defaultImportance,
+);
+
+/// Everything to do with push notifications: Firebase registration, showing notifications
+/// while the app is open, and opening an alert or report when a notification is tapped.
 /// The decisions (when to register, what to send) are in device_registration.dart.
 class PushService {
-  PushService(this._registrar);
+  PushService(this._registrar, {this.auth});
 
   final DeviceRegistrar _registrar;
+
+  /// When someone is logged in, the registration carries their login, which links this
+  /// phone to their account (for their report updates). Null: never linked.
+  final AuthSession? auth;
+
   final _messaging = FirebaseMessaging.instance;
   final _local = FlutterLocalNotificationsPlugin();
 
   /// Called with an alert id when the user taps an alert notification.
   void Function(int alertId)? onOpenAlert;
 
-  /// Called when a push message arrives while the app is open (e.g. to refresh the list).
+  /// Called with a report id when the user taps a report update.
+  void Function(int reportId)? onOpenReport;
+
+  /// Called when an alert push arrives while the app is open (e.g. to refresh the list).
   void Function()? onAlertReceived;
+
+  /// Called when a report update arrives while the app is open (refresh My reports).
+  void Function()? onReportUpdate;
 
   String? _fid;
   UserSettings? _settings;
@@ -44,28 +65,28 @@ class PushService {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
       // Tapped a notification we showed while the app was open.
-      onDidReceiveNotificationResponse: (response) => _open(parseAlertId(response.payload)),
+      onDidReceiveNotificationResponse: (response) => _open(PushTarget.fromPayload(response.payload)),
     );
-    await _local
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(alertsChannel);
+    final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(alertsChannel);
+    await android?.createNotificationChannel(reportsChannel);
 
     // App open: Android does not show FCM notifications itself, so we do.
     FirebaseMessaging.onMessage.listen(_showWhileOpen);
     // App in the background: Android showed the notification; it was tapped.
-    FirebaseMessaging.onMessageOpenedApp.listen((m) => _open(parseAlertId(m.data['alert_id'])));
+    FirebaseMessaging.onMessageOpenedApp.listen((m) => _open(PushTarget.fromData(m.data)));
     // Firebase gave this installation a (new) FID, or took it away.
     _messaging.onRegistered.listen(_useFid);
     _messaging.onUnregistered.listen(_forgetFid);
   }
 
-  /// If the app was started by tapping an alert notification, that alert's id.
-  Future<int?> launchAlertId() async {
+  /// If the app was started by tapping a notification, what it should open.
+  Future<PushTarget?> launchTarget() async {
     final message = await _messaging.getInitialMessage(); // app was closed
-    if (message != null) return parseAlertId(message.data['alert_id']);
+    if (message != null) return PushTarget.fromData(message.data);
     final details = await _local.getNotificationAppLaunchDetails(); // our own notification
     if (details?.didNotificationLaunchApp ?? false) {
-      return parseAlertId(details!.notificationResponse?.payload);
+      return PushTarget.fromPayload(details!.notificationResponse?.payload);
     }
     return null;
   }
@@ -93,6 +114,21 @@ class PushService {
     await _sync();
   }
 
+  /// Register again if needed, e.g. after logging in (to link the phone to the account).
+  Future<void> resync() => _sync();
+
+  /// Before logging out: unlink this phone from the account. Errors are only logged;
+  /// the logout goes ahead.
+  Future<void> unlinkAccount(String accessToken) async {
+    final fid = _fid;
+    if (fid == null) return;
+    try {
+      await _registrar.unlink(fid, accessToken);
+    } on AppException catch (e) {
+      debugPrint('Could not unlink the device from the account: $e');
+    }
+  }
+
   void _useFid(String fid) {
     _fid = fid;
     _sync();
@@ -111,9 +147,19 @@ class PushService {
     final fid = _fid;
     final settings = _settings;
     if (fid == null || settings == null) return;
+    final user = auth?.user;
+    String? token;
+    if (user != null) {
+      try {
+        token = await auth!.accessToken();
+      } on AppException catch (e) {
+        debugPrint('No login token for the device registration ($e); registering without the account.');
+      }
+    }
     try {
-      final sent = await _registrar.sync(DeviceRegistration(fid: fid, settings: settings));
-      if (sent) debugPrint('Device registered for wards ${settings.wardIds}');
+      final registration = DeviceRegistration(fid: fid, settings: settings, userId: token == null ? null : user?.id);
+      final sent = await _registrar.sync(registration, accessToken: token);
+      if (sent) debugPrint('Device registered for wards ${settings.wardIds}${token == null ? '' : ' (linked to account)'}');
     } on AppException catch (e) {
       // Not saved as registered, so the next start or settings change tries again.
       debugPrint('Device registration failed: $e');
@@ -121,28 +167,42 @@ class PushService {
   }
 
   Future<void> _showWhileOpen(RemoteMessage message) async {
-    onAlertReceived?.call(); // an alert was published, changed or cancelled: reload the list
+    final target = PushTarget.fromData(message.data);
+    final isReport = target is ReportTarget;
+    if (isReport) {
+      onReportUpdate?.call();
+    } else {
+      onAlertReceived?.call(); // an alert was published, changed or cancelled: reload the list
+    }
     final notification = message.notification;
     if (notification == null) return;
-    final alertId = parseAlertId(message.data['alert_id']);
+    final channel = isReport ? reportsChannel : alertsChannel;
     await _local.show(
-      id: alertId ?? message.hashCode, // one notification per alert
+      // One notification per alert / report. Report ids are offset so they never replace an alert.
+      id: target == null ? message.hashCode : (isReport ? 1000000000 + target.id : target.id),
       title: notification.title,
       body: notification.body,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          alertsChannel.id,
-          alertsChannel.name,
-          channelDescription: alertsChannel.description,
-          importance: Importance.max,
-          priority: Priority.high,
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: isReport ? Priority.defaultPriority : Priority.high,
         ),
       ),
-      payload: alertId?.toString(),
+      payload: target?.payload,
     );
   }
 
-  void _open(int? alertId) {
-    if (alertId != null) onOpenAlert?.call(alertId);
+  void _open(PushTarget? target) {
+    switch (target) {
+      case AlertTarget(:final id):
+        onOpenAlert?.call(id);
+      case ReportTarget(:final id):
+        onOpenReport?.call(id);
+      case null:
+        break;
+    }
   }
 }

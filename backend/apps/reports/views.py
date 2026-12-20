@@ -1,6 +1,7 @@
 """API for citizen hazard reports.
 
-Any logged-in user:   POST /api/reports/                (multipart, with photos; 5 per hour)
+Any logged-in user:   POST /api/reports/                (multipart, with photos; 5 per hour; sent again
+                                                         with the same client_ref -> 200, the saved one)
                       GET  /api/reports/mine/           (their own reports)
                       GET  /api/reports/<id>/photos/<photo id>/[?size=thumb]  (own reports; staff: all)
 Public (no login):    GET  /api/reports/verified/       (GeoJSON, verified in the last 48 h; no
@@ -16,6 +17,7 @@ The views only check who is asking and translate errors; the rules are in servic
 from datetime import timedelta
 
 import django_filters
+from django.db import IntegrityError
 from django.http import FileResponse, Http404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
@@ -97,7 +99,16 @@ class HazardReportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
         body.is_valid(raise_exception=True)
         data = dict(body.validated_data)
         photos = data.pop("photos", [])
-        report = self.run(services.submit_report, request.user, data, photos)
+        earlier = services.already_submitted(request.user, data.get("client_ref"))
+        if earlier is not None:  # the app is retrying a report that did arrive: nothing new
+            return Response(MyReportSerializer(earlier).data, status=status.HTTP_200_OK)
+        try:
+            report = self.run(services.submit_report, request.user, data, photos)
+        except IntegrityError:  # two retries at the same moment: the other one saved it
+            report = services.already_submitted(request.user, data.get("client_ref"))
+            if report is None:
+                raise
+            return Response(MyReportSerializer(report).data, status=status.HTTP_200_OK)
         return Response(MyReportSerializer(report).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(responses=MyReportSerializer(many=True))
@@ -163,19 +174,22 @@ class HazardReportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
     @action(detail=True, methods=["post"])
     def verify(self, request, pk=None):
         body = self.body(NoteSerializer)
-        return self.respond(self.run(services.verify_report, self.get_object(), request.user, body["note"]))
+        return self.respond(self.run(services.verify_report, self.get_object(), request.user, body["note"], body["reporter_message"]))
 
     @extend_schema(request=RequiredNoteSerializer, responses={200: OpenApiResponse(description="The report detail")})
     @action(detail=True, methods=["post"])
     def reject(self, request, pk=None):
         body = self.body(RequiredNoteSerializer)
-        return self.respond(self.run(services.reject_report, self.get_object(), request.user, body["note"]))
+        return self.respond(self.run(services.reject_report, self.get_object(), request.user, body["note"], body["reporter_message"]))
 
     @extend_schema(request=DuplicateSerializer, responses={200: OpenApiResponse(description="The report detail")})
     @action(detail=True, methods=["post"], url_path="mark-duplicate")
     def mark_duplicate(self, request, pk=None):
         body = self.body(DuplicateSerializer)
-        report = self.run(services.mark_duplicate, self.get_object(), request.user, body["note"], body["duplicate_of"])
+        report = self.run(
+            services.mark_duplicate, self.get_object(), request.user, body["note"], body["duplicate_of"],
+            body["reporter_message"],
+        )
         return self.respond(report)
 
     @extend_schema(request=None, responses={201: StaffAlertSerializer})

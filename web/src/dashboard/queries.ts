@@ -197,10 +197,28 @@ export function useReportAction(id: number) {
   const refreshAll = useRefreshAll()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ action, note, duplicateOf }: { action: ReportStatusAction; note?: string; duplicateOf?: number }) =>
+    mutationFn: ({
+      action,
+      note,
+      reporterMessage,
+      duplicateOf,
+    }: {
+      action: ReportStatusAction
+      note?: string
+      /** Optional reply the reporter sees in the app (not the staff note). */
+      reporterMessage?: string
+      duplicateOf?: number
+    }) =>
       apiRequest<ReportDetail>(`/api/reports/${id}/${REPORT_PATHS[action]}/`, {
         method: 'POST',
-        body: action === 'start_review' ? undefined : { note: note ?? '', ...(action === 'duplicate' ? { duplicate_of: duplicateOf } : {}) },
+        body:
+          action === 'start_review'
+            ? undefined
+            : {
+                note: note ?? '',
+                reporter_message: reporterMessage?.trim() ?? '',
+                ...(action === 'duplicate' ? { duplicate_of: duplicateOf } : {}),
+              },
       }),
     onSettled: () => Promise.all([refreshAll(), client.invalidateQueries({ queryKey: ['reports'] })]),
   })

@@ -113,10 +113,46 @@ void main() {
     expect(h.store.lastRegistration, isNull);
   });
 
+  test('logged in: the registration carries the login token, which links the phone to the account', () async {
+    await h.registrar.sync(const DeviceRegistration(fid: fid, settings: nepaliWardA, userId: 7), accessToken: 'tok');
+    expect(h.requests.last.headers['Authorization'], 'Bearer tok');
+    await h.registrar.sync(const DeviceRegistration(fid: fid, settings: nepaliWardA));
+    expect(h.requests, hasLength(2)); // logged out: a change, so registered again
+    expect(h.requests.last.headers.containsKey('Authorization'), isFalse);
+  });
+
+  test('unlink on logout uses the login and forgets the last registration', () async {
+    await h.registrar.sync(const DeviceRegistration(fid: fid, settings: nepaliWardA, userId: 7), accessToken: 'tok');
+    h.status = 204;
+    await h.registrar.unlink(fid, 'tok');
+    expect(h.requests.last.url.path, '/api/devices/unlink/');
+    expect(h.requests.last.headers['Authorization'], 'Bearer tok');
+    expect(h.lastBody(), {'push_id': fid});
+    expect(h.store.lastRegistration, isNull);
+  });
+
   test('alert id is read from notification data', () {
     expect(parseAlertId('12'), 12);
     expect(parseAlertId(7), 7);
     expect(parseAlertId(null), isNull);
     expect(parseAlertId('abc'), isNull);
+  });
+
+  test('a logged-in user is part of the fingerprint, so logging in re-registers', () {
+    const settings = UserSettings(language: AppLanguage.en, wardIds: [1]);
+    const anonymous = DeviceRegistration(fid: 'fid-0000000000000000001', settings: settings);
+    const linked = DeviceRegistration(fid: 'fid-0000000000000000001', settings: settings, userId: 7);
+    expect(anonymous.toJson(), linked.toJson()); // the body is the same; the login token links it
+    expect(anonymous.fingerprint, isNot(linked.fingerprint));
+  });
+
+  test('notification data and payloads open the right screen', () {
+    expect(PushTarget.fromData({'alert_id': '12', 'severity': 'HIGH'}), const AlertTarget(12));
+    expect(PushTarget.fromData({'type': 'report_status', 'report_id': '5', 'status': 'VERIFIED'}), const ReportTarget(5));
+    expect(PushTarget.fromData({'type': 'report_status'}), isNull);
+    expect(PushTarget.fromPayload(const ReportTarget(5).payload), const ReportTarget(5));
+    expect(PushTarget.fromPayload(const AlertTarget(12).payload), const AlertTarget(12));
+    expect(PushTarget.fromPayload('12'), const AlertTarget(12)); // from an older app version
+    expect(PushTarget.fromPayload(null), isNull);
   });
 }

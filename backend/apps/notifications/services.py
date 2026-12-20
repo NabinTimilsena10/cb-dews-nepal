@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.alerts.models import Alert
 
 from . import fcm
-from .models import AlertDelivery, Device
+from .models import AlertDelivery, Device, ReportNotification
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,12 @@ def register_device(push_id, push_id_type, platform, language, wards, user=None)
     device, created = Device.objects.update_or_create(push_id=push_id, defaults=values)
     device.wards.set(wards)
     return device, created
+
+
+def unlink_device(push_id, user):
+    """The user logged out on this phone: it keeps its alerts but no longer belongs to their
+    account, so it stops getting their report updates. Only the user's own device is changed."""
+    Device.objects.filter(push_id=push_id, user=user).update(user=None)
 
 
 def unregister_device(push_id):
@@ -85,17 +91,62 @@ def deliver_push(alert_id, last_try=False):
         return 0
 
     for start in range(0, len(pending), fcm.MAX_BATCH):
-        _send_batch(alert, pending[start : start + fcm.MAX_BATCH], app, last_try)
+        batch = pending[start : start + fcm.MAX_BATCH]
+        messages = [fcm.build_message(alert, delivery.device) for delivery in batch]
+        _send_batch(AlertDelivery, batch, messages, app, last_try, f"alert {alert.pk}")
 
     return queued.count()
 
 
-def _send_batch(alert, batch, app, last_try):
-    messages = [fcm.build_message(alert, delivery.device) for delivery in batch]
+# --- Telling a reporter their report was decided ---
+
+
+def deliver_report_push(report_id, last_try=False):
+    """Push "your report was verified / not accepted / a duplicate" to the reporter's own
+    active devices (those registered while logged in to their account).
+
+    Works like deliver_push: one ReportNotification row per device and status, only QUEUED
+    rows are sent, and the return value is how many still wait for a retry.
+    """
+    from apps.reports.models import HazardReport  # here, not at the top: reports imports this app
+
+    report = HazardReport.objects.get(pk=report_id)
+    if report.status not in fcm.REPORT_TITLES:
+        return 0  # nothing to announce (e.g. still under review)
+    devices = Device.objects.filter(user_id=report.reporter_id, is_active=True)
+    ReportNotification.objects.bulk_create(
+        [ReportNotification(report=report, device=d, report_status=report.status) for d in devices],
+        ignore_conflicts=True,
+    )
+    queued = ReportNotification.objects.filter(report=report, report_status=report.status, status=Status.QUEUED)
+    queued.filter(device__is_active=False).update(status=Status.FAILED, error="Device was unregistered before sending.")
+    queued.exclude(device__user_id=report.reporter_id).update(
+        status=Status.FAILED, error="Device was logged out of the reporter's account before sending."
+    )
+
+    pending = list(queued.select_related("device"))
+    if not pending:
+        return 0
+    try:
+        app = fcm.get_app()
+    except fcm.FirebaseNotConfigured as error:
+        logger.warning("Report update for report %s not sent: %s", report.pk, error)
+        queued.update(status=Status.FAILED, error=str(error))
+        return 0
+
+    for start in range(0, len(pending), fcm.MAX_BATCH):
+        batch = pending[start : start + fcm.MAX_BATCH]
+        messages = [fcm.build_report_message(report, row.device) for row in batch]
+        _send_batch(ReportNotification, batch, messages, app, last_try, f"report {report.pk}")
+    return queued.count()
+
+
+def _send_batch(model, batch, messages, app, last_try, label):
+    """Send one batch and record the result on each row (AlertDelivery or ReportNotification)."""
     try:
         responses = fcm.send(messages, app)
     except Exception as error:  # the whole call failed, e.g. no network: treat as temporary
-        logger.exception("Push batch for alert %s failed", alert.pk)
+        logger.exception("Push batch for %s failed", label)
         responses = [None] * len(batch)
         batch_error = error
     else:
@@ -121,6 +172,6 @@ def _send_batch(alert, batch, app, last_try):
         else:
             delivery.status, delivery.error = Status.FAILED, f"{type(error).__name__}: {error}"
 
-    AlertDelivery.objects.bulk_update(batch, ["status", "provider_ref", "sent_at", "error", "attempts", "updated_at"])
+    model.objects.bulk_update(batch, ["status", "provider_ref", "sent_at", "error", "attempts", "updated_at"])
     if dead_devices:
         Device.objects.filter(pk__in=dead_devices).update(is_active=False)

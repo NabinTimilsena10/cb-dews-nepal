@@ -44,6 +44,9 @@ class HazardReport(models.Model):
     location_accuracy_m = models.FloatField(
         _("location accuracy (m)"), null=True, blank=True, help_text=_("From the phone's GPS, if it gave one.")
     )
+    # True when the citizen moved the pin on the map away from the GPS point (then there is
+    # no GPS accuracy for the point that was sent).
+    location_adjusted = models.BooleanField(_("pin moved by the reporter"), default=False)
     # Set by services.submit_report from the location. Empty = outside the pilot wards
     # (the report is still accepted, and flagged in the dashboard).
     ward = models.ForeignKey(
@@ -53,6 +56,10 @@ class HazardReport(models.Model):
     observed_at = models.DateTimeField(_("observed at"), help_text=_("When the citizen saw the hazard."))
     # Demo / test reports. Always shown with a DEMO badge, and alerts made from them are SIMULATED.
     is_simulated = models.BooleanField(_("simulated (demo, not real)"), default=False)
+    # A random id the app gives each report before sending. If the connection drops after the
+    # server saved the report, the app sends it again with the same id and gets the saved
+    # report back instead of creating a second one.
+    client_ref = models.UUIDField(_("app reference"), null=True, blank=True, editable=False)
 
     status = models.CharField(_("status"), max_length=20, choices=Status, default=Status.SUBMITTED)
     reviewed_by = models.ForeignKey(
@@ -61,6 +68,12 @@ class HazardReport(models.Model):
     )
     reviewed_at = models.DateTimeField(_("reviewed at"), null=True, blank=True)
     review_note = models.TextField(_("review note"), blank=True, help_text=_("Staff only. Never shown to the public."))
+    # Optional short reply that the reporter DOES see (My reports in the app, and the push sent
+    # when the report is decided). Kept apart from review_note, which stays staff-only.
+    reporter_message = models.CharField(
+        _("message to the reporter"), max_length=500, blank=True,
+        help_text=_("Shown to the citizen who sent the report. Not public."),
+    )
     duplicate_of = models.ForeignKey(
         "self", verbose_name=_("duplicate of"), on_delete=models.SET_NULL, null=True, blank=True,
         related_name="duplicates",
@@ -77,6 +90,7 @@ class HazardReport(models.Model):
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["status", "observed_at"])]
         constraints = [
+            models.UniqueConstraint(fields=["reporter", "client_ref"], name="one_report_per_client_ref"),
             # The database itself keeps these rules, whatever code path saves a report.
             models.CheckConstraint(
                 condition=~Q(status="DUPLICATE") | Q(duplicate_of__isnull=False),

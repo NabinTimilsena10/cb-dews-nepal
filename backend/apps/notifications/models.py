@@ -1,4 +1,5 @@
 """Phones that receive push alerts, and a record of every alert sent to each phone.
+Also a record of every "your report was decided" push sent to a reporter's phones.
 
 Privacy (decision D8): a device stores only the wards it chose, never its GPS location.
 """
@@ -90,3 +91,42 @@ class AlertDelivery(models.Model):
 
     def __str__(self):
         return f"Alert #{self.alert_id} → {self.device} ({self.channel}, {self.status})"
+
+
+class ReportNotification(models.Model):
+    """One push to one of a reporter's phones, telling them their hazard report was decided
+    (VERIFIED, REJECTED or DUPLICATE). The same idea as AlertDelivery, for report updates.
+
+    Unique on (report, device, report_status, channel): retries never send the same news twice.
+    """
+
+    report = models.ForeignKey(
+        "reports.HazardReport", verbose_name=_("report"), on_delete=models.CASCADE, related_name="notifications"
+    )
+    device = models.ForeignKey(
+        Device, verbose_name=_("device"), on_delete=models.CASCADE, related_name="report_notifications"
+    )
+    report_status = models.CharField(_("report status announced"), max_length=20)
+    channel = models.CharField(
+        _("channel"), max_length=5, choices=AlertDelivery.Channel, default=AlertDelivery.Channel.PUSH
+    )
+    status = models.CharField(
+        _("status"), max_length=6, choices=AlertDelivery.Status, default=AlertDelivery.Status.QUEUED
+    )
+    provider_ref = models.CharField(_("provider reference"), max_length=255, blank=True)
+    error = models.TextField(_("error"), blank=True)
+    attempts = models.PositiveSmallIntegerField(_("attempts"), default=0)
+    sent_at = models.DateTimeField(_("sent at"), null=True, blank=True)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["report", "device", "report_status", "channel"], name="one_notification_per_report_status_device"
+            )
+        ]
+
+    def __str__(self):
+        return f"Report #{self.report_id} {self.report_status} → {self.device} ({self.status})"

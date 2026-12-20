@@ -163,6 +163,7 @@ class Command(BaseCommand):
         self.report_ids = []  # reports this run submitted, deleted at clean-up
         self.rain_added = False
         self.pushes_sent = 0
+        self.push_recipients = f"phones subscribed to {WARD_NAME}"
         self.staff = None
         self.token = None
         self.ward = None
@@ -464,7 +465,7 @@ class Command(BaseCommand):
         counts = Counter(s for s, _step, _d in self.results)
         totals = f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped"
         if self.pushes_sent:
-            self.stdout.write(f"\n{self.pushes_sent} push notification(s) were SENT to phones subscribed to {WARD_NAME}.")
+            self.stdout.write(f"\n{self.pushes_sent} push notification(s) were SENT to {self.push_recipients}.")
         if counts["FAIL"]:
             raise CommandError(f"RESULT: FAIL ({totals})")
         self.stdout.write(self.style.SUCCESS(f"RESULT: PASS ({totals})"))

@@ -16,3 +16,13 @@ def send_alert_push(self, alert_id):
     still_queued = services.deliver_push(alert_id, last_try=last_try)
     if still_queued:
         raise self.retry(countdown=RETRY_BASE_SECONDS * 2**self.request.retries)
+
+
+@shared_task(bind=True, max_retries=5)
+def send_report_status_push(self, report_id):
+    """Tell a reporter by push that their report was verified, rejected or marked duplicate.
+    Queued by reports/services.py. Retries like send_alert_push."""
+    last_try = self.request.retries >= self.max_retries
+    still_queued = services.deliver_report_push(report_id, last_try=last_try)
+    if still_queued:
+        raise self.retry(countdown=RETRY_BASE_SECONDS * 2**self.request.retries)

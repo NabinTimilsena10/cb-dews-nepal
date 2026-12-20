@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: what Auto Backup may copy to Google Drive.
+     The login tokens (flutter_secure_storage) are left out: their encryption key lives in this
+     phone's Android Keystore and is never backed up, so a restored copy could not be decrypted
+     ("decryption failed"). After a restore the user simply logs in again. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+</full-backup-content>

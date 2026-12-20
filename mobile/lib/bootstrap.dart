@@ -1,0 +1,72 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app.dart';
+import 'core/api_client.dart';
+import 'core/config.dart';
+import 'features/alerts/alerts_repository.dart';
+import 'features/auth/auth_session.dart';
+import 'features/auth/token_store.dart';
+import 'features/push/device_registration.dart';
+import 'features/push/push_service.dart';
+import 'features/reports/device_inputs.dart';
+import 'features/reports/outbox.dart';
+import 'features/reports/outbox_sender.dart';
+import 'features/reports/photo_processor.dart';
+import 'features/reports/reporting_services.dart';
+import 'features/reports/reports_repository.dart';
+import 'features/settings/settings_store.dart';
+
+/// Builds the whole app: settings, login, outbox, push. main.dart uses the real phone
+/// inputs; the on-phone integration test passes a fake [location] and [photos] and
+/// [simulateReports] so its reports are labelled SIMULATED.
+Future<Widget> buildApp({LocationProvider? location, PhotoSource? photos, bool simulateReports = false}) async {
+  AppConfig.checkForRelease();
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  final prefs = await SharedPreferences.getInstance();
+  final settings = SettingsStore(prefs);
+
+  final auth = AuthSession(api, TokenStore(FlutterSecureStore(), prefs));
+  await auth.restore(); // notices a login lost after a reinstall or restore
+  final repository = ReportsRepository(api, auth);
+  final sender = OutboxSender(
+    outbox: await Outbox.open(),
+    submitReport: repository.submit,
+    currentUserId: () => auth.user?.id,
+    onlineEvents: _backOnline(),
+  );
+  final reporting = ReportingServices(
+    auth: auth,
+    repository: repository,
+    sender: sender,
+    location: location ?? GeolocatorLocationProvider(),
+    photos: photos ?? ImagePickerPhotoSource(),
+    processor: PhotoProcessor(NativeImageCodec()),
+    simulateReports: simulateReports,
+  );
+
+  // Firebase reads android/app/google-services.json (added at build time).
+  // If it fails, the app still works and shows alerts; only push is missing.
+  PushService? push;
+  try {
+    await Firebase.initializeApp();
+    push = PushService(DeviceRegistrar(api, settings), auth: auth);
+    await push.init();
+  } catch (e) {
+    debugPrint('Push notifications are not available: $e');
+    push = null;
+  }
+
+  unawaited(sender.start()); // send reports left in the outbox, then keep retrying
+  return CbDewsApp(alertsRepository: AlertsRepository(api), settingsStore: settings, push: push, reporting: reporting);
+}
+
+/// Fires each time the phone gets a network connection (Wi-Fi or mobile data) again.
+Stream<void> _backOnline() => Connectivity()
+    .onConnectivityChanged
+    .where((results) => results.any((r) => r != ConnectivityResult.none))
+    .map((_) {});
