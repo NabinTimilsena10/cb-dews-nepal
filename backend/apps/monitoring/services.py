@@ -37,7 +37,10 @@ def save_readings(point, source, hours, now):
 
 
 def ingest_open_meteo(now=None):
-    """Download rainfall for every active point and record what happened in an IngestionRun.
+    """Download rainfall for every active point in a PILOT ward and record what happened in an
+    IngestionRun. Points in the hidden TEST wards (Demo Ward A/B) are not downloaded: they
+    only ever get SIMULATED rain (simulate_rain, e2e_check), so real weather for them would
+    only cost Open-Meteo requests and add noise to the Data health page.
 
     Never raises: every problem is written to run.error, so a bad answer from
     Open-Meteo cannot crash the worker. Status: SUCCESS = everything saved,
@@ -46,9 +49,9 @@ def ingest_open_meteo(now=None):
     run = IngestionRun.objects.create(source=ReadingSource.MODELLED)
     errors = []
     try:
-        points = list(MonitoringPoint.objects.filter(is_active=True))
+        points = list(MonitoringPoint.objects.filter(is_active=True, ward__is_pilot=True))
         if not points:
-            errors.append("No active monitoring points. Run: python manage.py create_monitoring_points")
+            errors.append("No active monitoring points in the pilot wards. Run: python manage.py create_monitoring_points")
         for point in points:
             try:
                 hours = openmeteo.fetch_hourly_precipitation(point.location.y, point.location.x)

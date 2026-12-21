@@ -4,9 +4,11 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from django.contrib.gis.geos import Point
+from django.core.management import call_command
 
 from apps.monitoring import tasks
-from apps.monitoring.models import IngestionRun, Reading
+from apps.monitoring.models import IngestionRun, MonitoringPoint, Reading
 from apps.monitoring.services import ingest_open_meteo
 
 from .conftest import NOW, answer, http_error
@@ -142,6 +144,23 @@ def test_inactive_points_are_skipped_and_no_points_fails(fake_open_meteo, point_
     assert run.status == Status.FAILED
     assert "No active monitoring points" in run.error
     assert fake_open_meteo.requests == []
+
+
+def test_only_pilot_ward_points_are_downloaded(fake_open_meteo, point_a, test_ward):
+    """The hidden TEST wards (Demo Ward A/B) and points outside every ward get no Open-Meteo
+    data; they can still be given SIMULATED rain, and the engine still assesses them."""
+    in_test_ward = MonitoringPoint.objects.create(name="Test point", location=Point(83.955, 28.205, srid=4326))
+    outside = MonitoringPoint.objects.create(name="Outside", location=Point(84.5, 28.7, srid=4326))
+    assert (in_test_ward.ward, outside.ward) == (test_ward, None)
+
+    run = ingest_open_meteo(now=NOW)
+
+    assert run.status == Status.SUCCESS
+    assert len(fake_open_meteo.requests) == 1  # only Point A (pilot ward 1)
+    assert set(Reading.objects.values_list("point__name", flat=True)) == {"Point A"}
+
+    call_command("simulate_rain", ward=test_ward.pk, mm_per_hour=10, hours=1)
+    assert Reading.objects.filter(point=in_test_ward, source="SIMULATED").count() == 1
 
 
 def test_unexpected_errors_do_not_crash_the_task(monkeypatch, point_a):

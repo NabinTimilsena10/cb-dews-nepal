@@ -52,7 +52,8 @@ class MonitoringPoint(models.Model):
 
     def save(self, *args, **kwargs):
         # Always recalculate, so moving the point on the map also updates its ward.
-        # Test wards count too: their points feed the risk engine for e2e_check and simulate_rain.
+        # Test wards count too: their points feed the risk engine for e2e_check and simulate_rain
+        # (SIMULATED rain only: the Open-Meteo download skips them, see services.ingest_open_meteo).
         self.ward = Ward.containing(self.location, include_test=True)
         super().save(*args, **kwargs)
 
