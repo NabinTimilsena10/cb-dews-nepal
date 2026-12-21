@@ -119,7 +119,14 @@ laptop you will use. Both were tested on 20 Dec 2026 (results in section 6).
      Website: ok
      worker: running
      beat: running
-     Last weather download (Open-Meteo, every 15 min): 2026-12-20 16:00 (4 min ago)
+   Downloading the latest weather (Open-Meteo) and updating the risk levels...
+   Weather download: OK, 384 readings saved (2026-12-21 10:37)
+   Risk levels now (pilot wards):
+       Pokhara-9    FLOOD      LOW
+       Pokhara-9    LANDSLIDE  LOW
+       Pokhara-11   FLOOD      LOW
+       Pokhara-11   LANDSLIDE  LOW
+     Last weather download (Open-Meteo, every 15 min): 2026-12-21 10:37 (0 min ago)
 
    CB-DEWS Nepal demo is running
      Website (public pages): http://192.168.1.95/
@@ -130,6 +137,10 @@ laptop you will use. Both were tested on 20 Dec 2026 (results in section 6).
    ```
    followed by the QR code. The address changes with the network, so always use what the
    script prints today. Show `demo-out\server-qr.png` full-screen so phones can scan it.
+   The script downloads the weather once straight away (`manage.py refresh_weather`) and runs
+   the risk engine, so the demo never starts with old data or UNKNOWN levels, e.g. after the
+   laptop was asleep. Without internet it says so (see the table in section 7) and the demo
+   still starts.
 3. Check on the laptop: open the website address in a browser.
 
 Options: `-Ip 192.168.1.95` uses that address instead of detecting one.
@@ -288,6 +299,7 @@ new alerts when they open or refresh the app.
 | Warning: network is Public | Section 1.2 |
 | Warning: firewall rule is missing | Section 1.1 |
 | Port 80 already in use | Another web server is running (e.g. IIS, Skype). Stop it, or find it with `Get-NetTCPConnection -LocalPort 80` |
+| Warning: *The weather download did not work* (`Weather download: FAILED`) | No internet on the laptop, or Open-Meteo is down. Open https://open-meteo.com in a browser; when it works, run `docker compose exec backend python manage.py refresh_weather`. Until then the levels use older data and turn UNKNOWN (grey) once it is 2 hours old; beat also retries every 15 minutes |
 | Warning: *worker/beat is not running* or *Last weather download … late* | Internet working? `docker compose logs worker beat`. The demo shares the one beat with development (never start a second one: every job would run twice) |
 | *No healthy answer from …/api/health/* | `docker compose logs demo-backend demo-web` |
 | Website works on the laptop, not on phones | Same Wi-Fi? Network Private? Firewall rule? Otherwise client isolation: section 6 |

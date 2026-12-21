@@ -10,7 +10,9 @@
   3. Builds the React website into web/dist-demo, calling the API on its own address.
   4. Starts Docker Compose with the "demo" profile: gunicorn + nginx on port 80.
   5. Checks http://<laptop-ip>/api/health/, the website, that the Celery worker and beat
-     (the 15-minute weather download) are running, and when data was last downloaded.
+     (the 15-minute weather download) are running; downloads the weather once straight
+     away and updates the risk levels (refresh_weather; a clear warning if there is no
+     internet); then shows when data was last downloaded.
   6. Prints the addresses and a QR code (also saved as demo-out/server-qr.png) for the
      mobile app's Settings > Advanced > Scan QR code.
 
@@ -168,6 +170,18 @@ try {
         } else {
             Write-Warning "The $service container is not running. Look at: docker compose logs $service"
         }
+    }
+
+    # Download the weather NOW and update the risk levels, so the demo never starts with old
+    # data or UNKNOWN levels (e.g. after the laptop was asleep). Same as the 15-minute job,
+    # but straight away; it prints the download result and the level of each pilot ward.
+    Write-Host 'Downloading the latest weather (Open-Meteo) and updating the risk levels...' -ForegroundColor Cyan
+    docker compose --profile demo exec -T demo-backend python manage.py refresh_weather
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning ('The weather download did not work (reason above). The risk levels use older data and turn UNKNOWN (grey) in the app and on the website once it is 2 hours old. ' +
+            'Check that the laptop has internet (open https://open-meteo.com in a browser), then run: ' +
+            'docker compose exec backend python manage.py refresh_weather. ' +
+            'The demo still works; beat also tries again every 15 minutes.')
     }
 
     # Last weather download (the same time the website shows as "Last data update").
