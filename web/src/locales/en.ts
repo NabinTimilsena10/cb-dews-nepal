@@ -172,6 +172,7 @@ export const en = {
     waitSeconds_one: 'For your security, please wait {{n}} second before trying again.',
     waitSeconds_other: 'For your security, please wait {{n}} seconds before trying again.',
     ended: 'Your session has ended. Please log in again.',
+    sessionRule: 'For security, a staff login lasts at most 8 hours, and ends when you close the browser.',
     citizenNote: 'Citizens do not need to log in: active alerts are on the home page and in the mobile app.',
     checking: 'Checking your login…',
     checkFailed: 'Could not check your login.',

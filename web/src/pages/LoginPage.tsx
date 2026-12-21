@@ -119,6 +119,7 @@ export function LoginPage() {
           </Button>
         </form>
       </Card>
+      <p className="text-sm text-muted-foreground" data-testid="session-rule">{t('auth.sessionRule')}</p>
       <p className="text-sm text-muted-foreground">{t('auth.citizenNote')}</p>
     </div>
   )

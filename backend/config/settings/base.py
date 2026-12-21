@@ -82,6 +82,10 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=CORS_ALLOWED_ORI
 WEB_REFRESH_COOKIE_NAME = "cbdews_refresh"
 WEB_REFRESH_COOKIE_PATH = "/api/auth/web/"  # the browser sends it nowhere else
 WEB_REFRESH_COOKIE_SECURE = False
+# A dashboard (web) login lasts at most one working day, counted from the login: refreshing
+# does not extend it. The cookie itself is a browser-session cookie, so closing the browser
+# also ends the session. The mobile app keeps REFRESH_TOKEN_LIFETIME (30 days, below).
+WEB_SESSION_LIFETIME = timedelta(hours=8)
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -153,7 +157,7 @@ REST_FRAMEWORK = {
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),  # long, so mobile users stay logged in
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),  # mobile app; web logins: WEB_SESSION_LIFETIME
     "ROTATE_REFRESH_TOKENS": True,  # each refresh also returns a new refresh token...
     "BLACKLIST_AFTER_ROTATION": True,  # ...and cancels the old one
     "UPDATE_LAST_LOGIN": True,

@@ -6,10 +6,16 @@ injected into the page (XSS) could also read. So for the web:
 
 - the short-lived ACCESS token (15 min) is returned in the body; the React app keeps it in
   memory only (never in localStorage) and sends it in the Authorization header;
-- the long-lived REFRESH token is put in a cookie that JavaScript cannot read (httpOnly),
-  that is sent only to /api/auth/web/ (path), never with requests started by other
-  websites' links or forms except plain navigation (SameSite=Lax), and only over HTTPS in
-  production (Secure).
+- the REFRESH token is put in a cookie that JavaScript cannot read (httpOnly), that is sent
+  only to /api/auth/web/ (path), never with requests started by other websites' links or
+  forms except plain navigation (SameSite=Lax), and only over HTTPS in production (Secure).
+
+A web (staff) session is short, unlike the mobile app's 30 days:
+- it ends at most WEB_SESSION_LIFETIME (8 hours, a working day) after the login. The end
+  time is written into the refresh token (claim "web_session_end", signed, so it cannot be
+  changed), and no token made from it, refreshed or access, can expire later. Refreshing
+  does not start a new 8 hours;
+- the cookie has no expiry date (a browser-session cookie), so closing the browser ends it.
 
 Because the browser sends that cookie automatically, another website could try to make the
 browser call these endpoints (cross-site request forgery, CSRF). So every POST here must
@@ -33,6 +39,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -42,14 +49,66 @@ from .serializers import LoginSerializer, UserSerializer
 from .throttles import LoginIPThrottle, LoginPhoneThrottle, WebRefreshIPThrottle
 
 
+# --- The web session: at most 8 hours from the login ---
+
+SESSION_END_CLAIM = "web_session_end"
+
+
+class WebRefreshToken(RefreshToken):
+    """A refresh token of a web login. Never valid after its session end (SESSION_END_CLAIM,
+    seconds since 1970), however often it is refreshed: Simple JWT's rotation calls set_exp(),
+    which is capped here. A token without a session end (a mobile token, or a web cookie from
+    before this rule) is refused."""
+
+    def verify(self):
+        super().verify()
+        if SESSION_END_CLAIM not in self.payload:
+            raise TokenError("Not a web session token. Please log in again.")
+
+    def set_exp(self, claim="exp", from_time=None, lifetime=None):
+        super().set_exp(claim, from_time, lifetime)
+        end = self.payload.get(SESSION_END_CLAIM)
+        if claim == "exp" and end is not None:
+            self.payload["exp"] = min(self.payload["exp"], end)
+
+    @property
+    def access_token(self):
+        access = super().access_token  # copies the session end claim too
+        access.payload["exp"] = min(access.payload["exp"], self.payload[SESSION_END_CLAIM])
+        return access
+
+    @classmethod
+    def start_session(cls, token):
+        """Turn a fresh login's refresh token (a string) into a web session token."""
+        refresh = cls(token, verify=False)
+        refresh.payload[SESSION_END_CLAIM] = int((refresh.current_time + settings.WEB_SESSION_LIFETIME).timestamp())
+        refresh.set_exp()  # now capped at the session end
+        return refresh
+
+
+class WebLoginSerializer(LoginSerializer):
+    """Like the mobile login, but the tokens end with the 8-hour web session."""
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        refresh = WebRefreshToken.start_session(data["refresh"])
+        data["refresh"], data["access"] = str(refresh), str(refresh.access_token)
+        return data
+
+
+class WebTokenRefreshSerializer(TokenRefreshSerializer):
+    token_class = WebRefreshToken
+
+
 # --- The refresh cookie ---
 
 
 def set_refresh_cookie(response, refresh_token):
+    # No max_age/expires: a browser-session cookie, removed when the browser is closed.
+    # (The token inside ends after at most 8 hours anyway, see WebRefreshToken.)
     response.set_cookie(
         settings.WEB_REFRESH_COOKIE_NAME,
         refresh_token,
-        max_age=int(jwt_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
         path=settings.WEB_REFRESH_COOKIE_PATH,
         secure=settings.WEB_REFRESH_COOKIE_SECURE,
         httponly=True,
@@ -114,7 +173,7 @@ class WebCsrfView(APIView):
 class WebLoginView(CsrfProtectedMixin, TokenObtainPairView):
     """Log in with phone and password. The refresh token goes into an httpOnly cookie."""
 
-    serializer_class = LoginSerializer
+    serializer_class = WebLoginSerializer
     throttle_classes = [LoginIPThrottle, LoginPhoneThrottle]
 
     def post(self, request, *args, **kwargs):
@@ -133,6 +192,7 @@ class WebRefreshView(CsrfProtectedMixin, TokenRefreshView):
     An invalid cookie does no harm and is replaced at the next login.
     """
 
+    serializer_class = WebTokenRefreshSerializer
     throttle_classes = [WebRefreshIPThrottle]
 
     def post(self, request, *args, **kwargs):

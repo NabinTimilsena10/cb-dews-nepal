@@ -32,6 +32,26 @@ test('wrong password shows a clear message', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Wrong phone number or password.')
 })
 
+test('a staff login is a browser session: the cookie has no expiry date, so closing the browser ends it', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await logIn(page, staff())
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+  const cookie = (await context.cookies()).find((c) => c.name === 'cbdews_refresh')
+  expect(cookie?.expires).toBe(-1) // -1 = session cookie (Playwright's way of saying "no expiry date")
+  expect(cookie?.httpOnly).toBe(true)
+  await context.close()
+
+  // A "new browser" (closed and opened again) has no cookie: the dashboard asks for a login.
+  const reopened = await browser.newContext()
+  const again = await reopened.newPage()
+  await again.goto('/dashboard')
+  await expect(again).toHaveURL(/\/login/)
+  await expect(again.getByTestId('session-rule')).toContainText('at most 8 hours')
+  await reopened.close()
+})
+
 test('staff: create, approve, publish and cancel a SIMULATED alert', async ({ page, context }) => {
   const title = `[TEST - SIMULATED] Playwright dashboard check ${Date.now()}`
 

@@ -3,10 +3,14 @@
 APIClient(enforce_csrf_checks=True) behaves like a real browser here: Django's test client
 normally skips CSRF checks, which would hide a missing protection.
 """
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from django.core.cache import cache
 from django.test import override_settings
 from rest_framework.test import APIClient
+
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts.models import User
 
@@ -67,7 +71,8 @@ def test_refresh_cookie_flags(browser, user):
     assert cookie["samesite"] == "Lax"
     assert cookie["path"] == "/api/auth/web/"
     assert not cookie["secure"]  # development runs on http://localhost
-    assert int(cookie["max-age"]) == 30 * 24 * 3600
+    # A browser-session cookie: no expiry date, so the browser drops it when it is closed.
+    assert cookie["max-age"] == "" and cookie["expires"] == ""
 
 
 @override_settings(WEB_REFRESH_COOKIE_SECURE=True)
@@ -238,3 +243,81 @@ def test_mobile_login_still_returns_both_tokens_without_csrf_or_cookie(browser, 
     assert response.status_code == 200
     assert {"access", "refresh", "user"} <= set(response.json())
     assert COOKIE not in response.cookies
+
+
+# --- The web session lasts at most 8 hours from the login ---
+
+
+def refresh(client):
+    return client.post("/api/auth/web/refresh/", HTTP_X_CSRFTOKEN=csrf(client))
+
+
+def claims(cookie_value):
+    return RefreshToken(cookie_value, verify=False).payload
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Move Simple JWT's clock: clock.forward(hours=7) (tokens read the time when they are made)."""
+    real = datetime.now(tz=timezone.utc)
+
+    class Clock:
+        offset = timedelta()
+
+        def forward(self, **delta):
+            self.offset = timedelta(**delta)
+
+    c = Clock()
+    monkeypatch.setattr("rest_framework_simplejwt.tokens.aware_utcnow", lambda: real + c.offset)
+    return c
+
+
+def test_web_tokens_end_eight_hours_after_the_login(browser, user):
+    before = datetime.now(tz=timezone.utc).timestamp()
+    response = login(browser)
+
+    payload = claims(response.cookies[COOKIE].value)
+    assert before + 8 * 3600 - 5 <= payload["web_session_end"] <= before + 8 * 3600 + 5
+    assert payload["exp"] == payload["web_session_end"]  # not 30 days
+    access = AccessToken(response.json()["access"])
+    assert access["exp"] <= payload["web_session_end"]
+
+
+def test_refreshing_does_not_extend_the_session(browser, user, clock):
+    end = claims(login(browser).cookies[COOKIE].value)["web_session_end"]
+
+    clock.forward(hours=7, minutes=59)
+    response = refresh(browser)
+    assert response.status_code == 200
+    payload = claims(response.cookies[COOKIE].value)
+    assert payload["web_session_end"] == end and payload["exp"] == end  # the same end, not a new 8 hours
+    assert AccessToken(response.json()["access"], verify=False)["exp"] <= end  # 1 minute left, not 15
+
+    clock.forward(hours=8, minutes=1)
+    response = refresh(browser)
+    assert response.status_code == 401  # the working day is over: log in again
+
+
+def test_an_old_thirty_day_web_cookie_is_refused(browser, user):
+    """A cookie from before this rule, or a mobile refresh token put into the cookie."""
+    mobile = browser.post("/api/auth/login/", {"phone": PHONE, "password": PASSWORD}, format="json").json()["refresh"]
+    assert "web_session_end" not in claims(mobile)
+    browser.cookies[COOKIE] = mobile
+
+    assert refresh(browser).status_code == 401
+
+
+def test_logout_still_works_for_a_web_session(browser, user):
+    login(browser)
+    browser.post("/api/auth/web/logout/", HTTP_X_CSRFTOKEN=csrf(browser))
+    assert refresh(browser).status_code == 401
+
+
+def test_the_mobile_app_keeps_its_thirty_day_session(browser, user, clock):
+    tokens = browser.post("/api/auth/login/", {"phone": PHONE, "password": PASSWORD}, format="json").json()
+    assert claims(tokens["refresh"])["exp"] - datetime.now(tz=timezone.utc).timestamp() > 29 * 24 * 3600
+
+    clock.forward(days=2)  # long after a web session would have ended
+    response = browser.post("/api/auth/refresh/", {"refresh": tokens["refresh"]}, format="json")
+    assert response.status_code == 200
+    assert "web_session_end" not in claims(response.json()["refresh"])
