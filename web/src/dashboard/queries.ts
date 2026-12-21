@@ -11,7 +11,7 @@ import type { CentreCollection, CentreFeature } from '@/lib/types'
 import type { CentreInput } from './centreForm'
 
 import type {
-  AlertInput, AlertReview, AuditEntry, Overview, Page, Rainfall, ReportDetail, ReportStatusAction, SmsRecipient, SmsRecipientInput,
+  AlertInput, AlertReview, AuditEntry, IngestionRun, Overview, Page, Rainfall, ReportDetail, ReportStatusAction, SmsRecipient, SmsRecipientInput,
   StaffAlert, StaffReport, StatusAction,
 } from './types'
 
@@ -135,6 +135,16 @@ export function useAlertAction(id: number) {
         body: action === 'cancel' ? { reason } : undefined,
       }),
     onSettled: refreshAll, // also after an error: someone else may have changed the alert
+  })
+}
+
+/** Mark a failed download as reviewed (AUTHORITY or ADMIN), with an optional note. */
+export function useAcknowledgeRun() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note: string }) =>
+      apiRequest<IngestionRun>(`/api/monitoring/ingestion-runs/${id}/acknowledge/`, { method: 'POST', body: { note } }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['staff', 'overview'] }),
   })
 }
 

@@ -29,3 +29,10 @@ class ReadingsQuerySerializer(serializers.Serializer):
     hours = serializers.IntegerField(
         min_value=1, max_value=MAX_HOURS, default=24, help_text="How many past hours (1-168, default 24)"
     )
+
+
+class AcknowledgeSerializer(serializers.Serializer):
+    """Body of POST /api/monitoring/ingestion-runs/<id>/acknowledge/."""
+
+    note = serializers.CharField(required=False, allow_blank=True, max_length=500, default="",
+                                 help_text="Optional: what was found, e.g. \"laptop had no internet\".")

@@ -3,6 +3,7 @@ of every data download (ingestion run).
 
 Times are stored in UTC (Django does this) and shown in Nepal time.
 """
+from django.conf import settings
 from django.contrib.gis.db import models
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils import timezone
@@ -97,7 +98,12 @@ class Reading(models.Model):
 
 
 class IngestionRun(models.Model):
-    """One attempt to download data. Shows "last updated" and how reliable downloading is."""
+    """One attempt to download data. Shows "last updated" and how reliable downloading is.
+
+    A FAILED or PARTIAL run can be acknowledged by an AUTHORITY or ADMIN (services.
+    acknowledge_run): "someone has looked at this". It is never deleted; it then no longer
+    counts as an open problem on the dashboard.
+    """
 
     class Status(models.TextChoices):
         RUNNING = "RUNNING", _("Running")  # stays RUNNING if the worker died mid-way
@@ -111,9 +117,23 @@ class IngestionRun(models.Model):
     status = models.CharField(_("status"), max_length=10, choices=Status, default=Status.RUNNING)
     records_saved = models.PositiveIntegerField(_("readings saved"), default=0)
     error = models.TextField(_("errors"), blank=True)
+    acknowledged_at = models.DateTimeField(_("acknowledged at"), null=True, blank=True)
+    # SET_NULL: removing a (test) account keeps the acknowledgement; the audit log keeps the name.
+    acknowledged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name=_("acknowledged by"), on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="+",
+    )
+    acknowledgement_note = models.TextField(_("acknowledgement note"), blank=True)
 
     class Meta:
         ordering = ["-started_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(acknowledged_at__isnull=True) | models.Q(status__in=["FAILED", "PARTIAL"]),
+                name="only_problem_runs_acknowledged",
+                violation_error_message=_("Only FAILED or PARTIAL runs can be acknowledged."),
+            ),
+        ]
 
     def __str__(self):
         return f"{self.get_source_display()} {timezone.localtime(self.started_at):%Y-%m-%d %H:%M}: {self.status}"

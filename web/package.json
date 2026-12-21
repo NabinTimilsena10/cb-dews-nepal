@@ -12,9 +12,10 @@
     "typecheck": "tsc -b",
     "screenshots": "node scripts/screenshots.ts",
     "e2e": "playwright test --grep-invert @screenshots",
-    "screenshots:dashboard": "playwright test --grep @screenshots --grep-invert \"@reports|@sms\"",
+    "screenshots:dashboard": "playwright test --grep @screenshots --grep-invert \"@reports|@sms|@health\"",
     "screenshots:reports": "playwright test --grep @reports",
-    "screenshots:sms": "playwright test --grep @sms"
+    "screenshots:sms": "playwright test --grep @sms",
+    "screenshots:health": "playwright test --grep @health"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-devanagari": "5.3.2",

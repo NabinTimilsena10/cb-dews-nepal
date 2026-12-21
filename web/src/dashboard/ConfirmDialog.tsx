@@ -11,7 +11,8 @@ import { reasonError, type Confirmation } from './confirmations'
 /**
  * A modal "are you sure?" window that states the consequence before an action.
  * Uses the browser's own <dialog>: it traps keyboard focus, Escape closes it, and screen
- * readers announce it. A reason field appears when confirmation.needsReason is true.
+ * readers announce it. A reason field appears when confirmation.needsReason is true (it may
+ * stay empty when confirmation.reasonOptional is true).
  * children: extra fields shown above the reason (e.g. "duplicate of report #").
  */
 export function ConfirmDialog({
@@ -43,7 +44,7 @@ export function ConfirmDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (confirmation.needsReason && reasonError(reason)) {
+    if (confirmation.needsReason && !confirmation.reasonOptional && reasonError(reason)) {
       setShowReasonError(true)
       return
     }
@@ -87,7 +88,8 @@ export function ConfirmDialog({
               id={`${id}-reason`}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              required
+              required={!confirmation.reasonOptional}
+              maxLength={confirmation.reasonOptional ? 500 : undefined}
               {...describedBy(`${id}-reason`, true, reasonMessage)}
             />
           </Field>

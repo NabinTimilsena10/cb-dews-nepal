@@ -41,12 +41,32 @@ export function shell(code: string): string {
   return manage(['shell', '-c', code])
 }
 
+/**
+ * Log in through the login page. Login is limited to 5 tries a minute per phone number (a
+ * security rule, not changed for tests). The whole suite logs in more often than that, so if
+ * the page says "please wait N seconds", wait that long and try again, like a person would.
+ */
 export async function logIn(page: Page, account: { phone: string; password: string }, path = '/dashboard') {
   await page.goto(path)
   await expect(page).toHaveURL(/\/login/)
-  await page.getByLabel(/Phone number/).fill(account.phone)
-  await page.getByLabel('Password').fill(account.password)
-  await page.getByRole('button', { name: 'Log in' }).click()
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.getByLabel(/Phone number/).fill(account.phone)
+    await page.getByLabel('Password').fill(account.password)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    const wait = page.getByRole('alert').filter({ hasText: /Too many login attempts/ })
+    const limited = await Promise.race([
+      page.waitForURL((url) => !url.pathname.startsWith('/login')).then(() => false, () => false),
+      wait.waitFor().then(() => true, () => false),
+      // A wrong password stays on /login with another message: the caller checks that.
+      page.getByRole('alert').filter({ hasNotText: /Too many login attempts/ }).waitFor().then(() => false, () => false),
+    ])
+    if (!limited) return
+    const seconds = Number((await wait.textContent())?.match(/(\d+) seconds?/)?.[1] ?? 60)
+    await page.waitForTimeout((seconds + 1) * 1000)
+    await page.getByRole('button', { name: 'Log in' }).waitFor({ state: 'visible' })
+    await expect(page.getByRole('button', { name: 'Log in' })).toBeEnabled({ timeout: 70_000 })
+  }
+  throw new Error('Could not log in: still rate limited after 4 tries')
 }
 
 /** SIMULATED rain in Demo Ward A, then the risk engine (makes automatic SIMULATED drafts). */

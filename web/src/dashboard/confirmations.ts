@@ -9,7 +9,7 @@ import type { TFunction } from 'i18next'
 import { localized, type Language } from '@/i18n'
 import { formatDateTime, formatNumber } from '@/lib/format'
 
-import type { AlertReview, StatusAction } from './types'
+import type { AlertReview, IngestionRun, StatusAction } from './types'
 
 export interface Confirmation {
   title: string
@@ -18,6 +18,8 @@ export interface Confirmation {
   confirmLabel: string
   /** Cancel needs a written reason (kept in the audit log). */
   needsReason: boolean
+  /** Show the text field, but it may stay empty (e.g. the note when acknowledging a failed download). */
+  reasonOptional?: boolean
   /** Red confirm button for actions that cannot be undone and reach people. */
   danger: boolean
   /** Wording of the required text field, when it is not "Reason for cancelling" (report notes). */
@@ -90,4 +92,18 @@ export function confirmationFor(action: StatusAction, review: AlertReview, langu
 /** The cancel reason: required, not just spaces. Returns an error code or null. */
 export function reasonError(reason: string): 'required' | null {
   return reason.trim() ? null : 'required'
+}
+
+/** Before acknowledging a failed download: what it does, and what it does not do. */
+export function acknowledgeConfirmation(run: IngestionRun, language: Language, t: TFunction): Confirmation {
+  return {
+    title: t('dashboard.acknowledge.title', { time: formatDateTime(run.started_at, language) }),
+    consequences: [t('dashboard.acknowledge.moves'), t('dashboard.acknowledge.kept'), t('dashboard.acknowledge.notFixed')],
+    confirmLabel: t('dashboard.acknowledge.action'),
+    needsReason: true,
+    reasonOptional: true,
+    danger: false,
+    reasonLabel: t('dashboard.acknowledge.noteLabel'),
+    reasonHint: t('dashboard.acknowledge.noteHint'),
+  }
 }

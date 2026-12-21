@@ -1,8 +1,11 @@
-"""Saving readings. Used by the Celery task, the simulate_rain command and the tests."""
+"""Saving readings (used by the Celery task, the simulate_rain command and the tests), and
+acknowledging failed downloads (the dashboard's Data health card)."""
 import logging
 
 from django.db import transaction
 from django.utils import timezone
+
+from apps.audit.models import log_action
 
 from . import openmeteo
 from .models import MAX_RAINFALL_MM_PER_HOUR, IngestionRun, MonitoringPoint, Reading, ReadingSource
@@ -89,3 +92,34 @@ def last_updated():
         .first()
     )
     return run.finished_at if run else None
+
+
+NOTE_MAX_LENGTH = 500
+
+
+class AcknowledgeError(Exception):
+    """A rule about acknowledging was broken. The message says which, in plain words."""
+
+
+@transaction.atomic
+def acknowledge_run(run, user, note=""):
+    """Mark a FAILED or PARTIAL download as reviewed by [user] (an AUTHORITY or ADMIN, checked
+    by the API). Nothing is deleted: the run stays on record with who, when and an optional
+    note, and is written to the audit log. A run can be acknowledged only once."""
+    run = IngestionRun.objects.select_for_update().get(pk=run.pk)  # two clicks at once: one wins
+    if run.status not in (IngestionRun.Status.FAILED, IngestionRun.Status.PARTIAL):
+        raise AcknowledgeError("Only failed or partly failed downloads can be acknowledged.")
+    if run.acknowledged_at is not None:
+        raise AcknowledgeError("This download problem has already been acknowledged.")
+    note = (note or "").strip()
+    if len(note) > NOTE_MAX_LENGTH:
+        raise AcknowledgeError(f"The note can be at most {NOTE_MAX_LENGTH} characters.")
+    run.acknowledged_at = timezone.now()
+    run.acknowledged_by = user
+    run.acknowledgement_note = note
+    run.save(update_fields=["acknowledged_at", "acknowledged_by", "acknowledgement_note"])
+    log_action(user, "ingestion.acknowledge", run, {
+        "status": run.status, "started_at": run.started_at.isoformat(), "note": note,
+        "by": user.full_name or user.phone,
+    })
+    return run

@@ -17,11 +17,13 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
 from apps.accounts.permissions import IsStaffReader
 from apps.alerts.models import Alert
 from apps.geo.models import Ward
 from apps.monitoring.models import IngestionRun, Reading
 from apps.monitoring.services import last_updated
+from apps.monitoring.views import run_json
 from apps.notifications.models import AlertDelivery, Device, SmsRecipient
 from apps.reports.models import HazardReport
 from apps.risk.engine import thresholds_for
@@ -43,7 +45,7 @@ class Overview(APIView):
             "generated_at": now,
             "alerts": alert_counts(now),
             "reports": report_counts(),
-            "ingestion": ingestion_health(now),
+            "ingestion": ingestion_health(now, request.user),
             "push_24h": push_stats(now),
             "sms_24h": sms_stats(now),
         })
@@ -72,26 +74,25 @@ def report_counts():
     }
 
 
-def ingestion_health(now):
-    """The last download, and how many downloads failed (fully or partly) in the last 24 h."""
+def ingestion_health(now, user):
+    """The last download, and the downloads that failed (fully or partly) in the last 24 h:
+    open problems (nobody has reviewed them yet: the red number) and reviewed ones
+    (acknowledged by an AUTHORITY or ADMIN; kept, shown in a collapsed list)."""
     recent = IngestionRun.objects.filter(started_at__gte=now - DAY)
     by_status = Counter(recent.values_list("status", flat=True))
     failures = recent.filter(status__in=[IngestionRun.Status.FAILED, IngestionRun.Status.PARTIAL])
+    open_ = failures.filter(acknowledged_at__isnull=True).order_by("-started_at")
+    reviewed = failures.filter(acknowledged_at__isnull=False).select_related("acknowledged_by").order_by("-started_at")
     return {
         "last_run": run_json(IngestionRun.objects.order_by("-started_at").first()),
         "last_success_at": last_updated(),
         "runs_24h": sum(by_status.values()),
         "by_status_24h": {status: by_status[status] for status in IngestionRun.Status.values},
-        "recent_failures": [run_json(run) for run in failures.order_by("-started_at")[:RECENT_FAILURES]],
-    }
-
-
-def run_json(run):
-    if run is None:
-        return None
-    return {
-        "id": run.pk, "source": run.source, "status": run.status, "started_at": run.started_at,
-        "finished_at": run.finished_at, "records_saved": run.records_saved, "error": run.error,
+        "open_failures_24h": open_.count(),
+        "recent_failures": [run_json(run) for run in open_[:RECENT_FAILURES]],
+        "reviewed_failures_24h": reviewed.count(),
+        "reviewed_failures": [run_json(run) for run in reviewed[:RECENT_FAILURES]],
+        "can_acknowledge": user.role in (User.Role.AUTHORITY, User.Role.ADMIN),
     }
 
 

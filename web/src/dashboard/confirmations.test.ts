@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import i18n from '@/i18n'
 
-import { confirmationFor, reasonError } from './confirmations'
-import type { AlertReview } from './types'
+import { acknowledgeConfirmation, confirmationFor, reasonError } from './confirmations'
+import type { AlertReview, IngestionRun } from './types'
 
 function review(
   overrides: Partial<AlertReview['alert']> = {},
@@ -108,5 +108,31 @@ describe('approve and cancel confirmations', () => {
     expect(reasonError('')).toBe('required')
     expect(reasonError('   ')).toBe('required')
     expect(reasonError('Water level dropped')).toBeNull()
+  })
+})
+
+describe('acknowledge a failed download', () => {
+  const run: IngestionRun = {
+    id: 94, source: 'MODELLED', status: 'FAILED', started_at: '2026-12-21T08:00:33Z', finished_at: null, records_saved: 0,
+    error: 'Pokhara-9: network error', acknowledged_at: null, acknowledged_by: null, acknowledgement_note: '',
+  }
+
+  it('says it moves to "Reviewed problems", deletes nothing and fixes nothing; the note is optional', () => {
+    const c = acknowledgeConfirmation(run, 'en', t)
+    expect(c.title).toBe('Acknowledge the download problem of 21 Dec 2026, 13:45?')
+    expect(c.consequences[0]).toContain('Reviewed problems')
+    expect(c.consequences[1]).toContain('Nothing is deleted')
+    expect(c.consequences[2]).toContain('does not fix anything')
+    expect(c.needsReason && c.reasonOptional).toBe(true)
+    expect(c.reasonLabel).toBe('Note (optional)')
+    expect(c.danger).toBe(false)
+  })
+
+  it('in Nepali', async () => {
+    await i18n.changeLanguage('ne')
+    const c = acknowledgeConfirmation(run, 'ne', i18n.t.bind(i18n))
+    expect(c.confirmLabel).toBe('समीक्षा भयो')
+    expect(c.reasonLabel).toBe('टिप्पणी (ऐच्छिक)')
+    expect(c.consequences[1]).toContain('केही पनि मेटिँदैन')
   })
 })

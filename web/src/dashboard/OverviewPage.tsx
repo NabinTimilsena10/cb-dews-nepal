@@ -1,4 +1,5 @@
-import { ArrowRight, CircleCheck, CircleX, Clock, FilePen, Megaphone, MessageSquareText, MessageSquareWarning, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleX, Clock, FilePen, ListChecks, Megaphone, MessageSquareText, MessageSquareWarning, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
 import type * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,6 +9,7 @@ import { HazardLabel } from '@/components/HazardLabel'
 import { SeverityBadge } from '@/components/SeverityBadge'
 import { EmptyState, LoadingRegion } from '@/components/States'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLanguage } from '@/i18n'
@@ -16,9 +18,11 @@ import { riskByWard } from '@/lib/risk'
 import type { RiskAssessment } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-import { ApiErrorState } from './ApiErrorState'
-import { useOverview } from './queries'
-import type { IngestionStatus, Overview } from './types'
+import { ApiErrorState, useErrorText } from './ApiErrorState'
+import { ConfirmDialog } from './ConfirmDialog'
+import { acknowledgeConfirmation } from './confirmations'
+import { useAcknowledgeRun, useOverview } from './queries'
+import type { IngestionRun, IngestionStatus, Overview } from './types'
 import { useStaffRisk, useStaffWards } from './wards'
 
 export function OverviewPage() {
@@ -241,7 +245,9 @@ function DataHealth({ ingestion }: { ingestion: Overview['ingestion'] }) {
   const { t } = useTranslation()
   const { language } = useLanguage()
   const { last_run: last, last_success_at: lastSuccess } = ingestion
-  const failures = ingestion.by_status_24h.FAILED + ingestion.by_status_24h.PARTIAL
+  const failures = ingestion.open_failures_24h // reviewed problems no longer count
+  const reviewed = ingestion.reviewed_failures_24h
+  const [toAcknowledge, setToAcknowledge] = useState<IngestionRun | null>(null)
   const stale = !lastSuccess || isOlderThan(lastSuccess, 60)
 
   return (
@@ -255,6 +261,7 @@ function DataHealth({ ingestion }: { ingestion: Overview['ingestion'] }) {
           {last ? (
             <>
               <RunBadge status={last.status} />
+              {last.source === 'SIMULATED' && <DemoBadge />}
               <time dateTime={last.started_at} title={formatDateTime(last.started_at, language)}>
                 {formatRelative(last.started_at, language)}
               </time>
@@ -271,7 +278,14 @@ function DataHealth({ ingestion }: { ingestion: Overview['ingestion'] }) {
         <dt className="text-muted-foreground">{t('dashboard.overview.runs24h')}</dt>
         <dd>{formatNumber(ingestion.runs_24h, language)}</dd>
         <dt className="text-muted-foreground">{t('dashboard.overview.failures24h')}</dt>
-        <dd className={cn('font-semibold', failures > 0 && 'text-destructive')}>{formatNumber(failures, language)}</dd>
+        <dd>
+          <span data-testid="open-failures" className={cn('font-semibold', failures > 0 && 'text-destructive')}>
+            {formatNumber(failures, language)}
+          </span>
+          {reviewed > 0 && (
+            <span className="ml-2 text-muted-foreground">{t('dashboard.overview.plusReviewed', { n: formatNumber(reviewed, language) })}</span>
+          )}
+        </dd>
       </dl>
       {stale && (
         <p role="status" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
@@ -286,18 +300,94 @@ function DataHealth({ ingestion }: { ingestion: Overview['ingestion'] }) {
         ) : (
           <ul className="flex flex-col gap-2 text-sm">
             {ingestion.recent_failures.map((run) => (
-              <li key={run.id} className="rounded-md border border-border p-2">
+              <li key={run.id} className="rounded-md border border-border p-2" data-testid={`failure-${run.id}`}>
                 <span className="flex flex-wrap items-center gap-2">
                   <RunBadge status={run.status} />
                   <time dateTime={run.started_at}>{formatDateTime(run.started_at, language)}</time>
+                  {run.source === 'SIMULATED' && <DemoBadge />}
+                  {ingestion.can_acknowledge && (
+                    <Button variant="outline" size="sm" className="ml-auto" onClick={() => setToAcknowledge(run)}>
+                      <ListChecks aria-hidden="true" />
+                      {t('dashboard.acknowledge.action')}
+                    </Button>
+                  )}
                 </span>
-                {run.error && <span className="mt-1 block break-words text-muted-foreground">{run.error.split('\n')[0]}</span>}
+                <RunError run={run} />
               </li>
             ))}
           </ul>
         )}
       </div>
+      {reviewed > 0 && <ReviewedProblems runs={ingestion.reviewed_failures} total={reviewed} />}
+      {toAcknowledge && <AcknowledgeDialog run={toAcknowledge} onClose={() => setToAcknowledge(null)} />}
     </Card>
+  )
+}
+
+/** The first line of the error and how many more points failed (one line per point); all of it on hover. */
+function RunError({ run }: { run: IngestionRun }) {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  if (!run.error) return null
+  const [first, ...more] = run.error.split('\n').filter(Boolean)
+  return (
+    <span className="mt-1 block break-words text-muted-foreground" title={run.error}>
+      {first}
+      {more.length > 0 && (
+        <span className="font-semibold"> {t('dashboard.overview.morePoints', { count: more.length, n: formatNumber(more.length, language) })}</span>
+      )}
+    </span>
+  )
+}
+
+/** Acknowledged failures: collapsed, still listed with who reviewed them, when, and the note. */
+function ReviewedProblems({ runs, total }: { runs: IngestionRun[]; total: number }) {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  return (
+    <details className="rounded-md border border-border p-2 text-sm" data-testid="reviewed-problems">
+      <summary className="cursor-pointer font-semibold">
+        {t('dashboard.overview.reviewedProblems', { n: formatNumber(total, language) })}
+      </summary>
+      <ul className="mt-2 flex flex-col gap-2">
+        {runs.map((run) => (
+          <li key={run.id} className="rounded-md bg-muted p-2" data-testid={`reviewed-${run.id}`}>
+            <span className="flex flex-wrap items-center gap-2">
+              <RunBadge status={run.status} />
+              <time dateTime={run.started_at}>{formatDateTime(run.started_at, language)}</time>
+              {run.source === 'SIMULATED' && <DemoBadge />}
+            </span>
+            <RunError run={run} />
+            <span className="mt-1 flex items-start gap-1.5">
+              <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-sev-low" />
+              <span>
+                {t('dashboard.overview.reviewedBy', {
+                  name: run.acknowledged_by ?? t('dashboard.overview.removedAccount'),
+                  time: run.acknowledged_at ? formatDateTime(run.acknowledged_at, language) : '',
+                })}
+                {run.acknowledgement_note && <span className="block italic">“{run.acknowledgement_note}”</span>}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function AcknowledgeDialog({ run, onClose }: { run: IngestionRun; onClose: () => void }) {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  const acknowledge = useAcknowledgeRun()
+  const errorText = useErrorText()
+  return (
+    <ConfirmDialog
+      confirmation={acknowledgeConfirmation(run, language, t)}
+      busy={acknowledge.isPending}
+      error={acknowledge.isError ? errorText(acknowledge.error, t('dashboard.actions.failed')) : null}
+      onConfirm={(note) => acknowledge.mutate({ id: run.id, note }, { onSuccess: onClose })}
+      onClose={onClose}
+    />
   )
 }
 

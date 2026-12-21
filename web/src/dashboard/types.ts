@@ -98,6 +98,10 @@ export interface IngestionRun {
   finished_at: string | null
   records_saved: number
   error: string
+  /** Set when an AUTHORITY or ADMIN marked this failed run as reviewed (never deleted). */
+  acknowledged_at: string | null
+  acknowledged_by: string | null
+  acknowledgement_note: string
 }
 
 /** GET /api/dashboard/overview/ */
@@ -110,7 +114,14 @@ export interface Overview {
     last_success_at: string | null
     runs_24h: number
     by_status_24h: Record<IngestionStatus, number>
+    /** Failed or partial in the last 24 h that nobody has reviewed yet (the red number). */
+    open_failures_24h: number
     recent_failures: IngestionRun[]
+    /** Acknowledged ones: kept, shown in the collapsed "Reviewed problems". */
+    reviewed_failures_24h: number
+    reviewed_failures: IngestionRun[]
+    /** AUTHORITY or ADMIN (a COORDINATOR can read the card but not acknowledge). */
+    can_acknowledge: boolean
   }
   push_24h: { sent: number; failed: number; queued: number; active_devices: number }
   sms_24h: {
