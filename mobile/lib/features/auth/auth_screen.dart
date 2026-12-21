@@ -214,8 +214,9 @@ class _AuthScreenState extends State<AuthScreen> {
         ];
         _generalError = unplaced.isEmpty ? null : unplaced.join(' ');
       });
-    } on UnauthorizedException {
-      setState(() => _generalError = _s.wrongLogin);
+    } on UnauthorizedException catch (e) {
+      // A staff account gets "use the dashboard"; anything else is a wrong number or password.
+      setState(() => _generalError = e.isStaffAccount ? AppStrings(widget.language).errorMessage(e) : _s.wrongLogin);
     } on AppException catch (e) {
       setState(() => _generalError = AppStrings(widget.language).errorMessage(e));
     } finally {

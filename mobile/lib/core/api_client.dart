@@ -140,7 +140,9 @@ class ApiClient {
       case 400:
         return parseValidationErrors(body);
       case 401:
-        return UnauthorizedException(body is Map ? '${body['detail'] ?? ''}' : '');
+        return body is Map
+            ? UnauthorizedException('${body['detail'] ?? ''}', body['code'] is String ? body['code'] as String : null)
+            : const UnauthorizedException();
       case 429:
         final seconds = int.tryParse(response.headers['retry-after'] ?? '');
         return RateLimitedException(seconds == null ? null : Duration(seconds: seconds));

@@ -72,8 +72,7 @@ class Command(E2ECheck):
 
     def verify(self, phone, wait):
         staff, _ = ensure_staff_account(settings.E2E_STAFF_PHONE, settings.E2E_STAFF_PASSWORD)
-        status, body = self.api("POST", "/api/auth/login/",
-                                {"phone": settings.E2E_STAFF_PHONE, "password": settings.E2E_STAFF_PASSWORD}, auth=False)
+        status, body = self.staff_web_login()  # staff use the dashboard login, not the app's
         self.expect(status == 200, "Staff logs in", f"HTTP {status}: {body}")
         self.token = body["access"]
         self.record("PASS", "Staff logs in", f"{staff.phone} (AUTHORITY, test account)")

@@ -1,15 +1,15 @@
 """Addresses under /api/auth/. The mobile app uses login/, refresh/ and logout/ (tokens in the
-JSON body); the web dashboard uses web/... (refresh token in an httpOnly cookie, see web_auth.py)."""
+JSON body; CITIZEN accounts only); the web dashboard uses web/... (refresh token in an httpOnly cookie, see web_auth.py)."""
 from django.urls import path
-from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenBlacklistView
 
-from .views import LoginView, MeView, RegisterView
+from .views import LoginView, MeView, RefreshView, RegisterView
 from .web_auth import WebCsrfView, WebLoginView, WebLogoutView, WebRefreshView
 
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="auth-register"),
     path("login/", LoginView.as_view(), name="auth-login"),
-    path("refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
+    path("refresh/", RefreshView.as_view(), name="auth-refresh"),
     path("logout/", TokenBlacklistView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("web/csrf/", WebCsrfView.as_view(), name="auth-web-csrf"),

@@ -58,7 +58,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class LoginSerializer(TokenObtainPairSerializer):
-    """Simple JWT checks the phone and password; we add the user's info to the reply."""
+    """Simple JWT checks the phone and password; we add the user's info to the reply.
+    Used by the web dashboard login (web_auth.py); the app login adds a role check (views.py)."""
 
     def validate(self, attrs):
         data = super().validate(attrs)

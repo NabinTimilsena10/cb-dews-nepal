@@ -61,8 +61,16 @@ class RateLimitedException extends AppException {
 /// HTTP 401: not logged in, wrong password, or the login has expired.
 /// [message] is the server's reason (e.g. "No active account found with the given credentials").
 class UnauthorizedException extends AppException {
-  const UnauthorizedException([this.message = '']);
+  const UnauthorizedException([this.message = '', this.code]);
   final String message;
+
+  /// The server's reason code, if it gave one (e.g. [staffAccount]).
+  final String? code;
+
+  /// The app is for citizens only: a staff account (coordinator, authority, admin) is refused at
+  /// login, and an old staff login ends at the next token refresh. Staff use the web dashboard.
+  static const staffAccount = 'staff_use_dashboard';
+  bool get isStaffAccount => code == staffAccount;
 
   @override
   String toString() => 'UnauthorizedException: $message';

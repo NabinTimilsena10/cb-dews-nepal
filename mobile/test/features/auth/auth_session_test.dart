@@ -119,6 +119,51 @@ void main() {
     expect(secure.values, isEmpty);
   });
 
+  // The server's answer when a staff account (coordinator, authority, admin) uses the app.
+  final staffRefused = {
+    'code': 'staff_use_dashboard',
+    'detail': 'Staff accounts cannot log in to the app. Please use the authority dashboard. '
+        'To report hazards, register a separate citizen account.',
+    'detail_ne': 'कर्मचारी खाताबाट एपमा लगइन गर्न मिल्दैन।',
+  };
+
+  test('a staff account is refused at login with its own reason, and nothing is saved', () async {
+    final server = FakeServer((_) async => json(staffRefused, 401));
+    SharedPreferences.setMockInitialValues({});
+    final secure = MemorySecureStore();
+    final session = AuthSession(server.client(), TokenStore(secure, await SharedPreferences.getInstance()));
+
+    final error = await session.login(phone: '9812345678', password: 'x').then<Object?>((_) => null, onError: (Object e) => e);
+
+    expect(error, isA<UnauthorizedException>());
+    expect((error! as UnauthorizedException).isStaffAccount, isTrue);
+    expect(session.isLoggedIn, isFalse);
+    expect(secure.values, isEmpty);
+  });
+
+  test('an old staff login ends at the next refresh, with the staff reason', () async {
+    final server = FakeServer((_) async => json({'access': fakeJwt(soon), 'refresh': 'r1', 'user': testUser}));
+    final (session, secure) = await loggedInSession(server);
+    await session.login(phone: '9812345678', password: 'x'); // an access token that runs out in 10 s
+    server.handler = (_) async => json(staffRefused, 401);
+
+    final error = await session.accessToken().then<Object?>((_) => null, onError: (Object e) => e);
+
+    expect((error! as UnauthorizedException).isStaffAccount, isTrue);
+    expect(session.isLoggedIn, isFalse);
+    expect(secure.values, isEmpty);
+  });
+
+  test('the staff message is shown in English and Nepali; other 401s keep their own text', () {
+    const staff = UnauthorizedException('', UnauthorizedException.staffAccount);
+    expect(AppStrings(AppLanguage.en).errorMessage(staff),
+        'Staff accounts cannot log in to the app. Please use the authority dashboard. '
+        'To report hazards, register a separate citizen account.');
+    expect(AppStrings(AppLanguage.ne).errorMessage(staff), contains('अधिकारी ड्यासबोर्ड'));
+    expect(AppStrings(AppLanguage.en).errorMessage(const UnauthorizedException('Token is blacklisted')),
+        'Your login has ended. Please log in again.');
+  });
+
   test('no network during refresh keeps the login (it is tried again later)', () async {
     final server = FakeServer((_) async => throw http.ClientException('offline'));
     final (session, _) = await loggedInSession(server);

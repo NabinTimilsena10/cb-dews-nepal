@@ -177,3 +177,113 @@ def test_user_cannot_change_own_role_phone_or_staff_status(api, user):
 @pytest.mark.parametrize("url", ["/api/health/", "/api/schema/", "/api/docs/"])
 def test_public_pages_need_no_login(api, url):
     assert api.get(url).status_code == 200
+
+
+# --- The app is for citizens only: staff use the web dashboard (8-hour session) ---
+
+STAFF_ROLES = [User.Role.COORDINATOR, User.Role.AUTHORITY, User.Role.ADMIN]
+
+
+def make_staff(role):
+    return User.objects.create_user(PHONE, PASSWORD, full_name="Test Staff", role=role)
+
+
+def citizen_tokens_of(user):
+    """Tokens the app could still hold from before staff were refused (or from before a role change)."""
+    from rest_framework_simplejwt.tokens import RefreshToken
+    refresh = RefreshToken.for_user(user)
+    return str(refresh), str(refresh.access_token)
+
+
+@pytest.mark.parametrize("role", STAFF_ROLES)
+def test_app_login_refuses_staff_with_a_bilingual_message_and_no_tokens(api, role):
+    from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+    make_staff(role)
+
+    response = login(api)
+
+    assert response.status_code == 401
+    body = response.json()
+    assert body["code"] == "staff_use_dashboard"
+    assert body["detail"] == ("Staff accounts cannot log in to the app. Please use the authority dashboard. "
+                              "To report hazards, register a separate citizen account.")
+    assert "ड्यासबोर्ड" in body["detail_ne"]
+    assert "access" not in body and "refresh" not in body
+    assert OutstandingToken.objects.count() == 0
+
+
+def test_staff_with_a_wrong_password_get_the_normal_wrong_login_answer(api):
+    """The staff message is only shown after the right password, so it reveals nothing."""
+    make_staff(User.Role.AUTHORITY)
+
+    response = login(api, password="Wrong-pass-0000")
+
+    assert response.status_code == 401
+    assert response.json().get("code") != "staff_use_dashboard"
+
+
+@pytest.mark.parametrize("role", STAFF_ROLES)
+def test_an_existing_app_token_of_a_staff_account_stops_working_on_refresh(api, role):
+    staff = make_staff(role)
+    refresh, _ = citizen_tokens_of(staff)
+
+    response = api.post("/api/auth/refresh/", {"refresh": refresh})
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "staff_use_dashboard"
+    assert "access" not in response.json()
+    # The token is cancelled, so it cannot be tried again later (e.g. after a role change back).
+    staff.role = User.Role.CITIZEN
+    staff.save()
+    assert api.post("/api/auth/refresh/", {"refresh": refresh}).status_code == 401
+
+
+def test_a_citizen_promoted_to_staff_loses_the_app_session_on_the_next_refresh(api, user):
+    tokens = login(api).json()
+    user.role = User.Role.AUTHORITY
+    user.save()
+
+    response = api.post("/api/auth/refresh/", {"refresh": tokens["refresh"]})
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "staff_use_dashboard"
+
+
+def test_a_web_dashboard_refresh_token_cannot_be_refreshed_in_the_app(api):
+    """Otherwise a web token could come back as a 30-day app token and escape the 8-hour session."""
+    from apps.accounts.web_auth import WebRefreshToken
+    staff = make_staff(User.Role.AUTHORITY)
+    web_refresh = WebRefreshToken.start_session(str(WebRefreshToken.for_user(staff)))
+
+    response = api.post("/api/auth/refresh/", {"refresh": str(web_refresh)})
+
+    assert response.status_code == 401
+    assert "access" not in response.json()
+
+
+def test_refresh_with_a_broken_token_is_401(api):
+    assert api.post("/api/auth/refresh/", {"refresh": "not-a-token"}).status_code == 401
+
+
+def test_citizen_app_login_and_refresh_still_work(api, user):
+    tokens = login(api).json()
+    assert tokens["user"]["role"] == "CITIZEN"
+
+    response = api.post("/api/auth/refresh/", {"refresh": tokens["refresh"]})
+
+    assert response.status_code == 200
+    use_token(api, response.json()["access"])
+    assert api.get("/api/auth/me/").status_code == 200
+
+
+@pytest.mark.parametrize("role", STAFF_ROLES)
+def test_staff_still_log_in_on_the_web_dashboard(role):
+    make_staff(role)
+    browser = APIClient(enforce_csrf_checks=True)
+    csrf = browser.get("/api/auth/web/csrf/").json()["csrf_token"]
+
+    response = browser.post("/api/auth/web/login/", {"phone": PHONE, "password": PASSWORD},
+                            format="json", HTTP_X_CSRFTOKEN=csrf)
+
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == role

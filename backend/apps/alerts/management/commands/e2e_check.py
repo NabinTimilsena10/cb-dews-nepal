@@ -41,6 +41,7 @@ Demo Ward A is a TEST ward, hidden from the public: the public endpoints are cal
 The staff account comes from E2E_STAFF_PHONE and E2E_STAFF_PASSWORD (.env). It is created
 if missing (role AUTHORITY). The command refuses to run as any other account.
 """
+import http.cookiejar
 import io
 import json
 import secrets
@@ -201,10 +202,9 @@ class Command(BaseCommand):
         self.staff, created = ensure_staff_account(settings.E2E_STAFF_PHONE, settings.E2E_STAFF_PASSWORD)
         self.record("PASS", "Test staff account", f"{self.staff.phone} (AUTHORITY), {'created now' if created else 'exists'}")
 
-        status, body = self.api("POST", "/api/auth/login/",
-                                {"phone": settings.E2E_STAFF_PHONE, "password": settings.E2E_STAFF_PASSWORD})
+        status, body = self.staff_web_login()
         ok = status == 200 and "access" in body
-        self.expect(ok, "Log in (POST /api/auth/login/)",
+        self.expect(ok, "Log in (POST /api/auth/web/login/, like the dashboard)",
                     f"HTTP {status}: {body}. If 401, the password in .env does not match the account.")
         self.token = body["access"]
 
@@ -498,6 +498,30 @@ class Command(BaseCommand):
             with urllib.request.urlopen(request, timeout=20) as response:
                 content = response.read()
                 return response.status, content if raw else json.loads(content or b"null")
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            try:
+                return error.code, json.loads(raw)
+            except ValueError:
+                return error.code, raw.decode(errors="replace")[:300]
+        except urllib.error.URLError as error:
+            self.expect(False, "Reach the API", f"{self.base_url}: {error.reason}. Is the backend container running?")
+
+    def staff_web_login(self):
+        """Log the staff test account in the way the dashboard does (the app login refuses
+        staff accounts): GET /api/auth/web/csrf/, then POST /api/auth/web/login/ with that CSRF
+        token, keeping the cookies. Returns (HTTP status, JSON body); the body has "access"."""
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        credentials = {"phone": settings.E2E_STAFF_PHONE, "password": settings.E2E_STAFF_PASSWORD}
+        try:
+            with opener.open(self.base_url + "/api/auth/web/csrf/", timeout=20) as response:
+                csrf = json.loads(response.read())["csrf_token"]
+            request = urllib.request.Request(
+                self.base_url + "/api/auth/web/login/", data=json.dumps(credentials).encode(), method="POST",
+                headers={"Content-Type": "application/json", "Accept": "application/json", "X-CSRFToken": csrf},
+            )
+            with opener.open(request, timeout=20) as response:
+                return response.status, json.loads(response.read())
         except urllib.error.HTTPError as error:
             raw = error.read()
             try:

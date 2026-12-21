@@ -34,6 +34,12 @@ def user():
 
 
 @pytest.fixture
+def citizen():
+    """The app (/api/auth/login/) is for citizens only; staff are refused there."""
+    return User.objects.create_user("9800000078", PASSWORD, full_name="App Citizen")
+
+
+@pytest.fixture
 def browser():
     return APIClient(enforce_csrf_checks=True)
 
@@ -237,8 +243,8 @@ def test_web_app_origin_may_send_cookies_and_read_retry_after(client):
     assert "Retry-After" in get["Access-Control-Expose-Headers"]
 
 
-def test_mobile_login_still_returns_both_tokens_without_csrf_or_cookie(browser, user):
-    response = browser.post("/api/auth/login/", {"phone": PHONE, "password": PASSWORD}, format="json")
+def test_mobile_login_still_returns_both_tokens_without_csrf_or_cookie(browser, citizen):
+    response = browser.post("/api/auth/login/", {"phone": citizen.phone, "password": PASSWORD}, format="json")
 
     assert response.status_code == 200
     assert {"access", "refresh", "user"} <= set(response.json())
@@ -300,7 +306,7 @@ def test_refreshing_does_not_extend_the_session(browser, user, clock):
 
 def test_an_old_thirty_day_web_cookie_is_refused(browser, user):
     """A cookie from before this rule, or a mobile refresh token put into the cookie."""
-    mobile = browser.post("/api/auth/login/", {"phone": PHONE, "password": PASSWORD}, format="json").json()["refresh"]
+    mobile = str(RefreshToken.for_user(user))  # a plain 30-day token, like the old cookies
     assert "web_session_end" not in claims(mobile)
     browser.cookies[COOKIE] = mobile
 
@@ -313,8 +319,8 @@ def test_logout_still_works_for_a_web_session(browser, user):
     assert refresh(browser).status_code == 401
 
 
-def test_the_mobile_app_keeps_its_thirty_day_session(browser, user, clock):
-    tokens = browser.post("/api/auth/login/", {"phone": PHONE, "password": PASSWORD}, format="json").json()
+def test_the_mobile_app_keeps_its_thirty_day_session(browser, citizen, clock):
+    tokens = browser.post("/api/auth/login/", {"phone": citizen.phone, "password": PASSWORD}, format="json").json()
     assert claims(tokens["refresh"])["exp"] - datetime.now(tz=timezone.utc).timestamp() > 29 * 24 * 3600
 
     clock.forward(days=2)  # long after a web session would have ended

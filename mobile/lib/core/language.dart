@@ -91,6 +91,9 @@ class AppStrings {
             : (_ne
                 ? 'धेरै पटक प्रयास भयो। ${digits(_minutes(retryAfter))} मिनेटपछि फेरि प्रयास गर्नुहोस्।'
                 : 'Too many attempts. Please try again in ${_minutes(retryAfter)} minutes.'),
+        UnauthorizedException(isStaffAccount: true) => _ne
+            ? 'कर्मचारी खाताबाट एपमा लगइन गर्न मिल्दैन। कृपया अधिकारी ड्यासबोर्ड प्रयोग गर्नुहोस्। प्रकोपको सूचना दिन छुट्टै नागरिक खाता खोल्नुहोस्।'
+            : 'Staff accounts cannot log in to the app. Please use the authority dashboard. To report hazards, register a separate citizen account.',
         UnauthorizedException() => _ne
             ? 'तपाईंको लगइन सकियो। कृपया फेरि लगइन गर्नुहोस्।'
             : 'Your login has ended. Please log in again.',
