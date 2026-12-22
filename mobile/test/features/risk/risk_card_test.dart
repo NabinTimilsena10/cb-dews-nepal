@@ -47,7 +47,7 @@ void main() {
       riskRow(hazard: 'LANDSLIDE', level: 'LOW', assessedAt: recent),
     ]));
 
-    expect(find.text('Risk now in my wards'), findsOneWidget);
+    expect(find.text('Risk from rainfall now'), findsOneWidget);
     expect(find.byKey(const Key('risk.ward.1.overall.high')), findsOneWidget);
     expect(find.text('Demo Ward A'), findsOneWidget);
     expect(find.byKey(const Key('risk.ward.1.flood.high')), findsOneWidget);
@@ -151,7 +151,7 @@ void main() {
       language: AppLanguage.ne,
     );
 
-    expect(find.text('मेरा वडामा अहिलेको जोखिम'), findsOneWidget);
+    expect(find.text('वर्षाका आधारमा अहिलेको जोखिम'), findsOneWidget);
     expect(find.text('डेमो वडा A'), findsOneWidget);
     expect(find.text('बाढी'), findsOneWidget);
     expect(find.text('पहिरो'), findsOneWidget);

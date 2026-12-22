@@ -11,7 +11,7 @@ class RiskStrings {
 
   bool get _ne => language == AppLanguage.ne;
 
-  String get title => _ne ? 'मेरा वडामा अहिलेको जोखिम' : 'Risk now in my wards';
+  String get title => _ne ? 'वर्षाका आधारमा अहिलेको जोखिम' : 'Risk from rainfall now';
   String get loading => _ne ? 'अहिलेको जोखिम लोड हुँदै…' : 'Loading the current risk…';
   String get notAvailable => _ne
       ? 'अहिलेको जोखिम थाहा छैन: अझै डाउनलोड भएको छैन। एक पटक इन्टरनेटमा जोडिनुहोस्। यसको अर्थ सुरक्षित भन्ने होइन।'

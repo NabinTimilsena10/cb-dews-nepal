@@ -82,7 +82,7 @@ export const en = {
     noAlerts: 'No active alerts from this system.',
   },
   risk: {
-    title: 'Current risk',
+    title: 'Risk from rainfall now',
     intro: 'Automatic assessment from rainfall thresholds for each pilot ward. It is not an official warning.',
     assessedAt: 'Assessed {{time}}',
     notAssessed: 'Not assessed yet',
